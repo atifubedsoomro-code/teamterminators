@@ -5,7 +5,6 @@ import express, { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
 import nodemailer from 'nodemailer';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import type {
   ApprovedMemberPublic,
   AuthUser,
@@ -949,6 +948,8 @@ async function startServer() {
   const app = createApiApp();
 
   if (process.env.NODE_ENV !== 'production') {
+    // Dynamic import keeps Vite (native bindings) out of the serverless bundle.
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
