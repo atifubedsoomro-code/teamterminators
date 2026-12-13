@@ -33,7 +33,8 @@ const ttsCache = new Map<string, string>();
 
 const PORT = 3000;
 const ROOT_DIR = process.cwd();
-const DATA_DIR = path.resolve(ROOT_DIR, '.data');
+// On Vercel the deployment filesystem is read-only except /tmp (ephemeral).
+const DATA_DIR = process.env.VERCEL ? '/tmp/team-terminator-data' : path.resolve(ROOT_DIR, '.data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'atifubedsoomro@gmail.com').trim().toLowerCase();
 const SECONDARY_ADMIN_EMAIL = 'elms@bbsutsd.edu.pk';
@@ -323,7 +324,7 @@ async function trySendSmtpEmail(
   return { sent: true, messageId: info.messageId };
 }
 
-async function startServer() {
+export function createApiApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '256kb' }));
@@ -941,6 +942,12 @@ async function startServer() {
     }
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -960,7 +967,10 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+// On Vercel the API is served by api/index.ts; only self-host when run directly.
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
