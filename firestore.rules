@@ -1,0 +1,249 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function emailToId(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'atifubedsoomro@gmail.com' ||
+        request.auth.token.email == 'elms@bbsutsd.edu.pk' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isTeamMember() {
+      return isVerified() && (
+        isAdmin() ||
+        (
+          exists(/databases/$(database)/documents/approvedMembers/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/approvedMembers/$(request.auth.uid)).data.status == 'active'
+        ) ||
+        (
+          request.auth.token.email is string &&
+          exists(/databases/$(database)/documents/approvedMembers/$(emailToId(request.auth.token.email))) &&
+          get(/databases/$(database)/documents/approvedMembers/$(emailToId(request.auth.token.email))).data.status == 'active'
+        )
+      );
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list &&
+        listVal.size() <= maxItems &&
+        (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 300));
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'title', 'tagline', 'description', 'category', 'liveUrl',
+          'screenshots', 'bulletPoints', 'techStack', 'authorUid',
+          'authorName', 'authorRole', 'featured', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'tagline', 'description', 'category', 'liveUrl',
+          'screenshots', 'bulletPoints', 'techStack', 'authorUid',
+          'authorName', 'authorRole', 'featured', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.tagline is string && data.tagline.size() >= 4 && data.tagline.size() <= 200 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 4000 &&
+        data.category in ['Web Application', '3D & Spatial', 'AI & Automation', 'Cybersecurity', 'Developer Tools'] &&
+        data.liveUrl is string && data.liveUrl.size() >= 8 && data.liveUrl.size() <= 500 &&
+        data.liveUrl.matches('^https?://.+') &&
+        isValidStringList(data.screenshots, 6) &&
+        isValidStringList(data.bulletPoints, 8) &&
+        isValidStringList(data.techStack, 8) &&
+        isValidId(data.authorUid) &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
+        data.authorRole is string && data.authorRole.size() >= 2 && data.authorRole.size() <= 80 &&
+        data.featured is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMemberRequest(data) {
+      return data.keys().hasAll([
+          'applicantUid', 'fullName', 'codename', 'email', 'specialty',
+          'motivation', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'applicantUid', 'fullName', 'codename', 'email', 'specialty',
+          'portfolioUrl', 'motivation', 'status', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.applicantUid) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.codename is string && data.codename.size() >= 2 && data.codename.size() <= 60 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 80 &&
+        (!('portfolioUrl' in data) || (data.portfolioUrl is string && data.portfolioUrl.size() <= 500)) &&
+        data.motivation is string && data.motivation.size() >= 10 && data.motivation.size() <= 1500 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidApprovedMember(data) {
+      return data.keys().hasAll([
+          'email', 'fullName', 'codename', 'specialty',
+          'role', 'status', 'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'email', 'fullName', 'codename', 'specialty',
+          'role', 'status', 'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.codename is string && data.codename.size() >= 2 && data.codename.size() <= 60 &&
+        data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 80 &&
+        data.role in ['member', 'admin'] &&
+        data.status in ['active', 'revoked'] &&
+        data.approvedBy is string && data.approvedBy.size() >= 5 && data.approvedBy.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'fullName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'fullName', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Public Portfolio Projects ---
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+
+      allow create: if isValidId(projectId) &&
+        isVerified() &&
+        isValidProject(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (isTeamMember() && incoming().featured == false));
+
+      allow update: if isValidId(projectId) &&
+        isVerified() &&
+        isValidProject(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isTeamMember() &&
+            existing().authorUid == request.auth.uid &&
+            incoming().featured == existing().featured &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'tagline', 'description', 'category', 'liveUrl',
+              'screenshots', 'bulletPoints', 'techStack', 'authorName',
+              'authorRole', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(projectId) &&
+        isVerified() &&
+        (isAdmin() || (isTeamMember() && existing().authorUid == request.auth.uid));
+    }
+
+    // --- Member Registration Requests (PII Isolated) ---
+    match /memberRequests/{requestId} {
+      allow get: if isValidId(requestId) && isVerified() && (
+        isAdmin() || existing().applicantUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isAdmin() || resource.data.applicantUid == request.auth.uid
+      );
+
+      allow create: if isValidId(requestId) &&
+        isVerified() &&
+        isValidMemberRequest(incoming()) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        !('reviewedBy' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(requestId) &&
+        isVerified() &&
+        isAdmin() &&
+        isValidMemberRequest(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // --- Approved Team Members ---
+    match /approvedMembers/{memberId} {
+      allow get: if isValidId(memberId) && isVerified() && (
+        isAdmin() ||
+        memberId == request.auth.uid ||
+        (request.auth.token.email is string && memberId == emailToId(request.auth.token.email)) ||
+        existing().email == request.auth.token.email
+      );
+      allow list: if isVerified() && (
+        isAdmin() || resource.data.email == request.auth.token.email
+      );
+
+      allow create: if isValidId(memberId) &&
+        isAdmin() &&
+        isValidApprovedMember(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(memberId) &&
+        isAdmin() &&
+        isValidApprovedMember(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'codename', 'specialty', 'role', 'status', 'approvedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    // --- Admins ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerified() && (isAdmin() || adminId == request.auth.uid);
+      allow list: if isAdmin();
+      allow create, update: if isValidId(adminId) &&
+        isAdmin() &&
+        isValidAdminRecord(incoming()) &&
+        incoming().createdAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

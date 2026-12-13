@@ -1,0 +1,219 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { DoorOpen, ExternalLink, Globe, Image as ImageIcon, X } from 'lucide-react';
+import { displayAuthorName } from '../lib/displayAuthor';
+import { findRoomForProject, getRoomProjectPath } from '../lib/roomRoutes';
+import type { DeveloperRoomProfile } from '../three/developerRooms';
+import type { PortfolioProject } from '../types';
+
+interface ProjectInspectorModalProps {
+  project: PortfolioProject | null;
+  developers?: DeveloperRoomProfile[];
+  onClose: () => void;
+}
+
+export function ProjectInspectorModal({
+  project,
+  developers = [],
+  onClose,
+}: ProjectInspectorModalProps) {
+  const [viewMode, setViewMode] = useState<'live' | 'screenshots'>('live');
+  const [activeShot, setActiveShot] = useState(0);
+
+  useEffect(() => {
+    setViewMode('live');
+    setActiveShot(0);
+  }, [project?.id]);
+
+  useEffect(() => {
+    if (!project) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [project, onClose]);
+
+  if (!project) return null;
+
+  const iframeSrc = project.liveUrl;
+  const screenshots = project.screenshots.length
+    ? project.screenshots
+    : ['/src/assets/images/project_neural_grid_1797172738089.jpg'];
+  const roomMatch = findRoomForProject(developers, project);
+  const roomProjectPath = roomMatch ? getRoomProjectPath(roomMatch.developer, project) : null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${project.title} detailed inspection`}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1120]/88 p-4 backdrop-blur-sm sm:p-6"
+    >
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#314468] bg-[#151E31] shadow-2xl">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between gap-4 border-b border-[#263552] px-6 py-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
+              <span className="text-[#00F0FF]">{project.category}</span>
+              <span aria-hidden="true">·</span>
+              <span>{displayAuthorName(project.authorName)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{project.authorRole}</span>
+            </div>
+            <h2 className="font-display truncate text-xl font-bold text-[#F8FAFC] sm:text-2xl">
+              {project.title}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {roomProjectPath && (
+              <Link
+                to={roomProjectPath}
+                onClick={onClose}
+                className="cyber-btn-secondary hidden items-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-semibold sm:inline-flex"
+              >
+                <DoorOpen className="h-3.5 w-3.5 text-[#00F0FF]" />
+                3D Room
+              </Link>
+            )}
+            <Link
+              to={`/projects/${project.id}`}
+              onClick={onClose}
+              className="cyber-btn-secondary hidden whitespace-nowrap px-3.5 py-2 text-xs font-semibold sm:inline-flex"
+            >
+              Open Page
+            </Link>
+            <a
+              href={project.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="cyber-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-bold"
+            >
+              Open Live App
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close project inspector"
+              className="cyber-icon-btn inline-flex h-9 w-9 items-center justify-center text-[#CBD5E1] hover:text-[#FF2A6D]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto p-6">
+          {/* Mode Bar */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex gap-1 rounded-xl border border-[#2A3B5E] bg-[#0F172A] p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('live')}
+                className={`cyber-tab inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 text-xs font-semibold ${
+                  viewMode === 'live'
+                    ? 'bg-[#00F0FF] text-[#0B1120]'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                <Globe className="h-3.5 w-3.5" />
+                Live Preview
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('screenshots')}
+                className={`cyber-tab inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 text-xs font-semibold ${
+                  viewMode === 'screenshots'
+                    ? 'bg-[#00F0FF] text-[#0B1120]'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                Screenshots ({screenshots.length})
+              </button>
+            </div>
+
+            <span className="truncate font-mono text-xs text-[#94A3B8]">{project.liveUrl}</span>
+          </div>
+
+          {/* Interactive Viewport */}
+          {viewMode === 'live' ? (
+            <div className="aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#2A3B5E] bg-[#0F172A]">
+              <iframe
+                src={iframeSrc}
+                title={`Interactive live preview of ${project.title}`}
+                sandbox="allow-scripts allow-same-origin allow-forms"
+                className="h-full w-full border-0"
+              />
+            </div>
+          ) : (
+            <div>
+              <div className="aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#2A3B5E] bg-[#0F172A]">
+                <img
+                  src={screenshots[activeShot]}
+                  alt={`${project.title} screenshot ${activeShot + 1}`}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              {screenshots.length > 1 && (
+                <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+                  {screenshots.map((shot, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setActiveShot(idx)}
+                      className={`h-16 w-28 shrink-0 overflow-hidden rounded-lg border transition-colors ${
+                        activeShot === idx ? 'border-[#00F0FF]' : 'border-[#2A3B5E] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={shot}
+                        alt={`Thumbnail ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Description & Bulletpoints */}
+          <div className="mt-8 grid gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <h3 className="font-display text-lg font-semibold text-[#E6EDF7]">
+                Architecture Overview
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-[#CBD5E1]">{project.description}</p>
+            </div>
+
+            <div className="lg:col-span-5">
+              <h3 className="font-display text-lg font-semibold text-[#E6EDF7]">
+                Key Capabilities
+              </h3>
+              <ul className="mt-3 space-y-2.5 text-sm text-[#CBD5E1]">
+                {project.bulletPoints.map((point, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-[#00F0FF]" aria-hidden="true" />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-6 border-t border-white/10 pt-4">
+                <p className="text-xs font-medium text-[#94A3B8]">Technology Stack</p>
+                <p className="mt-1.5 font-mono text-xs text-[#00F0FF]">
+                  {project.techStack.join(' · ')}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

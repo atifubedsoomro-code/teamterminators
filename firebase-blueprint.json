@@ -1,0 +1,289 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A published portfolio web application or engineering project by Team Terminator.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Project display title"
+        },
+        "tagline": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 200,
+          "description": "Single-line summary tagline"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000,
+          "description": "Detailed architectural overview"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Web Application",
+            "3D & Spatial",
+            "AI & Automation",
+            "Cybersecurity",
+            "Developer Tools"
+          ],
+          "description": "Project discipline category"
+        },
+        "liveUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500,
+          "pattern": "^https?://.+",
+          "description": "Live deployed URL for interactive preview"
+        },
+        "screenshots": {
+          "type": "array",
+          "description": "Up to 6 screenshot URLs or curated local asset paths"
+        },
+        "bulletPoints": {
+          "type": "array",
+          "description": "Up to 8 technical highlight bullet points"
+        },
+        "techStack": {
+          "type": "array",
+          "description": "Up to 8 core technologies used"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Creator UID"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Creator display name"
+        },
+        "authorRole": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Creator role in Team Terminator"
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the project appears in the featured hero grid"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last modification"
+        }
+      },
+      "required": [
+        "title",
+        "tagline",
+        "description",
+        "category",
+        "liveUrl",
+        "screenshots",
+        "bulletPoints",
+        "techStack",
+        "authorUid",
+        "authorName",
+        "authorRole",
+        "featured",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemberRequest": {
+      "title": "MemberRequest",
+      "description": "New team member registration application directed to admin Atif Ubed.",
+      "type": "object",
+      "properties": {
+        "applicantUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Applicant Firebase UID"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Applicant full name"
+        },
+        "codename": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Preferred team handle"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Applicant contact email"
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Engineering specialty"
+        },
+        "portfolioUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "GitHub or personal portfolio URL"
+        },
+        "motivation": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500,
+          "description": "Applicant pitch and experience summary"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Approval workflow status"
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Admin identifier who reviewed the request"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "applicantUid",
+        "fullName",
+        "codename",
+        "email",
+        "specialty",
+        "motivation",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApprovedMember": {
+      "title": "ApprovedMember",
+      "description": "Verified Team Terminator member roster record granted project-posting clearance.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "codename": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "approvedBy": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "email",
+        "fullName",
+        "codename",
+        "specialty",
+        "role",
+        "status",
+        "approvedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Lead administrator role grant record.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "fullName", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Publicly readable portfolio projects authored by Team Terminator lead and approved members."
+    },
+    "/memberRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/MemberRequest" },
+      "description": "Private registration applications reviewed by admin Atif Ubed."
+    },
+    "/approvedMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/ApprovedMember" },
+      "description": "Approved Team Terminator members with project publishing permissions."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator registry for RBAC lookups."
+    }
+  }
+}
