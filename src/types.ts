@@ -59,6 +59,30 @@ export interface ApprovedMemberPublic {
   updatedAt: string;
 }
 
+/**
+ * Public, shareable developer profile (Firestore `profiles/{uid}`).
+ * Never contains email or credentials. Drives the 3D offices, Team page and desk character.
+ */
+export interface PublicProfile {
+  id: string; // Firebase Auth uid
+  fullName: string;
+  codename: string; // short handle, e.g. "Neo"
+  specialty: string;
+  role: 'member' | 'admin';
+  tagline: string;
+  bio: string;
+  skills: string[];
+  location: string;
+  photoURL: string; // small (~256px) JPEG data URL, or ''
+  github: string;
+  linkedin: string;
+  website: string;
+  accent: string; // personal accent colour (hex) used for their desk/room glow
+  status: 'active' | 'revoked';
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AuthUser {
   uid: string;
   email: string;

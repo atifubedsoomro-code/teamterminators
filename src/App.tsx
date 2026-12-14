@@ -19,15 +19,13 @@ import { PublishStudioPage } from './pages/PublishStudioPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { TeamPage } from './pages/TeamPage';
 import { buildDeveloperProfile, type DeveloperRoomProfile } from './three/developerRooms';
-import type { PortfolioProject } from './types';
+import { buildDemoTeam, parseDemoCount } from './lib/demoTeam';
+import type { PortfolioProject, PublicProfile } from './types';
 
-interface TeamMemberSummary {
-  id: string;
-  fullName: string;
-  codename: string;
-  specialty: string;
-  role: 'member' | 'admin';
-}
+// Team members shown in the 3D building. Real data comes from Firestore profiles;
+// `/?demo=N` swaps in preview data (see lib/demoTeam.ts).
+type TeamMemberSummary = Pick<PublicProfile, 'id' | 'fullName' | 'codename' | 'specialty' | 'role'> &
+  Partial<PublicProfile>;
 
 function AppShell() {
   const location = useLocation();
@@ -46,6 +44,7 @@ function AppShell() {
   const [teamMembers, setTeamMembers] = useState<TeamMemberSummary[]>([]);
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
   const [worldDataReady, setWorldDataReady] = useState(false);
+  const [demoAdmin, setDemoAdmin] = useState<PublicProfile | null>(null);
 
   const [breachingProject, setBreachingProject] = useState<PortfolioProject | null>(null);
   const [inspectedProject, setInspectedProject] = useState<PortfolioProject | null>(null);
@@ -110,6 +109,15 @@ function AppShell() {
   useEffect(() => {
     let active = true;
     async function loadWorldData() {
+      const demoCount = parseDemoCount(window.location.search);
+      if (demoCount > 0) {
+        const demo = buildDemoTeam(demoCount);
+        setTeamMembers(demo.profiles.filter((p) => p.role !== 'admin'));
+        setProjects(demo.projects);
+        setDemoAdmin(demo.profiles.find((p) => p.role === 'admin') ?? null);
+        setWorldDataReady(true);
+        return;
+      }
       try {
         const [projRes, teamRes] = await Promise.all([fetch('/api/projects'), fetch('/api/team')]);
         if (active && projRes.ok) {
@@ -135,10 +143,10 @@ function AppShell() {
   // Build unique architectural 3D suite profiles with each developer's projects mounted on their walls
   const developerProfiles: DeveloperRoomProfile[] = useMemo(() => {
     const baseList: TeamMemberSummary[] = [
-      {
+      demoAdmin ?? {
         id: 'lead-architect',
-        fullName: 'Lead Architect',
-        codename: 'Executive Suite',
+        fullName: 'Atif Ubed',
+        codename: 'Team Lead',
         specialty: 'Systems & 3D Security Lead',
         role: 'admin',
       },
@@ -154,7 +162,7 @@ function AppShell() {
       );
       return buildDeveloperProfile(m, idx, devProjects);
     });
-  }, [teamMembers, projects]);
+  }, [teamMembers, projects, demoAdmin]);
 
   // Redirect legacy /?room=<id> query URLs cleanly to dedicated /room-slug routes
   useEffect(() => {
