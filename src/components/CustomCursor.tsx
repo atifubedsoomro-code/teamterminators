@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
-export function CustomCursor({ breachActive }: { breachActive: boolean }) {
+export function CustomCursor({ breachActive: _breachActive = false }: { breachActive?: boolean }) {
   const ringRef = useRef<HTMLDivElement>(null);
   const dotRef = useRef<HTMLDivElement>(null);
   const [enabled, setEnabled] = useState(false);
   const [hoverInteractive, setHoverInteractive] = useState(false);
+  const [hiddenOverLiveFrame, setHiddenOverLiveFrame] = useState(false);
   const [pressed, setPressed] = useState(false);
 
   useEffect(() => {
@@ -30,6 +31,8 @@ export function CustomCursor({ breachActive }: { breachActive: boolean }) {
         dotRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0)`;
       }
       const el = e.target as HTMLElement | null;
+      const overLive = Boolean(el?.closest('iframe, [data-live-wall="true"]'));
+      setHiddenOverLiveFrame(overLive);
       const interactive = Boolean(
         el?.closest('a, button, input, textarea, select, [role="button"], [data-cursor="target"]'),
       );
@@ -40,8 +43,8 @@ export function CustomCursor({ breachActive }: { breachActive: boolean }) {
     const onUp = () => setPressed(false);
 
     const animate = () => {
-      currentX += (targetX - currentX) * 0.22;
-      currentY += (targetY - currentY) * 0.22;
+      currentX += (targetX - currentX) * 0.24;
+      currentY += (targetY - currentY) * 0.24;
       if (ringRef.current) {
         ringRef.current.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
       }
@@ -62,43 +65,31 @@ export function CustomCursor({ breachActive }: { breachActive: boolean }) {
     };
   }, []);
 
-  if (!enabled) return null;
+  if (!enabled || hiddenOverLiveFrame) return null;
 
-  const ringColor = breachActive
-    ? 'border-[#FF2A6D]'
-    : hoverInteractive
-      ? 'border-[#B8FF00]'
-      : 'border-[#00F0FF]';
-
-  const dotColor = breachActive ? 'bg-[#FF2A6D]' : hoverInteractive ? 'bg-[#B8FF00]' : 'bg-[#00F0FF]';
+  const ringColor = hoverInteractive ? 'border-[#00F0FF]' : 'border-[#00F0FF]/55';
+  const dotColor = hoverInteractive ? 'bg-[#F8FAFC]' : 'bg-[#00F0FF]';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[9999]" aria-hidden="true">
-      {/* Outer cyber reticle */}
       <div
         ref={ringRef}
-        className="fixed top-0 left-0 -ml-5 -mt-5 will-change-transform"
+        className="fixed top-0 left-0 -ml-3.5 -mt-3.5 will-change-transform"
         style={{ transform: 'translate3d(-100px, -100px, 0)' }}
       >
         <div
-          className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-transform duration-150 ${ringColor} ${
+          className={`h-7 w-7 rounded-full border transition-transform duration-150 ${ringColor} ${
             pressed ? 'scale-75' : hoverInteractive ? 'scale-125' : 'scale-100'
           }`}
-        >
-          <span className="absolute -top-1 left-1/2 h-1.5 w-px -translate-x-1/2 bg-current opacity-80" />
-          <span className="absolute -bottom-1 left-1/2 h-1.5 w-px -translate-x-1/2 bg-current opacity-80" />
-          <span className="absolute top-1/2 -left-1 h-px w-1.5 -translate-y-1/2 bg-current opacity-80" />
-          <span className="absolute top-1/2 -right-1 h-px w-1.5 -translate-y-1/2 bg-current opacity-80" />
-        </div>
+        />
       </div>
 
-      {/* Inner precision crosshair dot */}
       <div
         ref={dotRef}
-        className="fixed top-0 left-0 -ml-1 -mt-1 will-change-transform"
+        className="fixed top-0 left-0 -ml-[3px] -mt-[3px] will-change-transform"
         style={{ transform: 'translate3d(-100px, -100px, 0)' }}
       >
-        <div className={`h-2 w-2 rounded-full ${dotColor}`} />
+        <div className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
       </div>
     </div>
   );

@@ -1,15 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { BreachOverlay } from './components/BreachOverlay';
 import { CustomCursor } from './components/CustomCursor';
-import { CyberWorld3D } from './components/CyberWorld3D';
+import {
+  CyberWorld3D,
+  type StudioCameraPreset,
+  type StudioHoverTarget,
+  type WallDisplayMode,
+} from './components/CyberWorld3D';
+import { DeveloperProfileModal } from './components/DeveloperProfileModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProjectInspectorModal } from './components/ProjectInspectorModal';
 import { TopNav } from './components/TopNav';
 import { AuthProvider } from './context/AuthContext';
 import { GuideTourProvider } from './context/GuideTourContext';
 import { cyberAudio } from './lib/cyberAudio';
-import { findRoomForProject, getRoomPath, getRoomProjectPath, resolveRoomAndProjectFromSlugs } from './lib/roomRoutes';
+import { buildDemoTeam, parseDemoCount } from './lib/demoTeam';
+import {
+  fetchPublicFirestoreProfiles,
+  fetchPublicFirestoreProjects,
+} from './lib/firestoreStore';
+import {
+  findRoomForProject,
+  getRoomPath,
+  getRoomProjectPath,
+  resolveRoomAndProjectFromSlugs,
+} from './lib/roomRoutes';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
@@ -19,13 +34,24 @@ import { PublishStudioPage } from './pages/PublishStudioPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { TeamPage } from './pages/TeamPage';
 import { buildDeveloperProfile, type DeveloperRoomProfile } from './three/developerRooms';
-import { buildDemoTeam, parseDemoCount } from './lib/demoTeam';
 import type { PortfolioProject, PublicProfile } from './types';
 
-// Team members shown in the 3D building. Real data comes from Firestore profiles;
-// `/?demo=N` swaps in preview data (see lib/demoTeam.ts).
 type TeamMemberSummary = Pick<PublicProfile, 'id' | 'fullName' | 'codename' | 'specialty' | 'role'> &
   Partial<PublicProfile>;
+
+const FALLBACK_LEAD: TeamMemberSummary = {
+  id: 'lead-atif-ubed',
+  fullName: 'Atif Ubed',
+  codename: 'Atif Ubed',
+  specialty: 'Lead Systems & 3D Security Architect',
+  role: 'admin',
+  tagline: 'Architecting interactive web engineering, 3D spatial systems, and resilient applications.',
+  bio: 'Lead full-stack engineer and security architect at Team Terminators, crafting high-precision web applications, WebGL spatial experiences, and developer tooling.',
+  skills: ['TypeScript', 'React', 'Three.js', 'Node.js', 'Security', 'Firebase'],
+  location: 'Pakistan',
+  photoURL: '/src/assets/images/avatar_atif_ubed_1797172737914.jpg',
+  accent: '#00F0FF',
+};
 
 function AppShell() {
   const location = useLocation();
@@ -41,16 +67,25 @@ function AppShell() {
   const isHome = !isSecondaryRoute;
   const prevIsSecondaryRef = useRef(isSecondaryRoute);
 
+  const [leadProfile, setLeadProfile] = useState<TeamMemberSummary>(FALLBACK_LEAD);
   const [teamMembers, setTeamMembers] = useState<TeamMemberSummary[]>([]);
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
   const [worldDataReady, setWorldDataReady] = useState(false);
   const [demoAdmin, setDemoAdmin] = useState<PublicProfile | null>(null);
+  const [worldRefreshKey, setWorldRefreshKey] = useState(0);
 
-  const [breachingProject, setBreachingProject] = useState<PortfolioProject | null>(null);
   const [inspectedProject, setInspectedProject] = useState<PortfolioProject | null>(null);
+  const [inspectedDeveloperId, setInspectedDeveloperId] = useState<string | null>(null);
+  const [cameraPreset, setCameraPreset] = useState<StudioCameraPreset>('auto');
+  const [wallDisplayMode, setWallDisplayMode] = useState<WallDisplayMode>('live');
+  const [interactiveProjectId, setInteractiveProjectId] = useState<string | null>(null);
+  const [hoverTarget, setHoverTarget] = useState<StudioHoverTarget | null>(null);
+
+  const triggerWorldRefresh = useCallback(() => {
+    setWorldRefreshKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
-    // Only reset scroll to top when entering secondary pages or returning directly to '/' from them
     if (isSecondaryRoute || (prevIsSecondaryRef.current && location.pathname === '/')) {
       window.scrollTo({ top: 0 });
     }
@@ -104,7 +139,7 @@ function AppShell() {
     };
   }, []);
 
-  // Load live projects and active squad members from backend (refreshes cleanly when returning from /studio or /admin)
+  // Load live projects and active developers from backend + public Firestore store
   const dataFetchBucket = isHome ? 'world' : location.pathname;
   useEffect(() => {
     let active = true;
@@ -118,15 +153,52 @@ function AppShell() {
         setWorldDataReady(true);
         return;
       }
+
       try {
-        const [projRes, teamRes] = await Promise.all([fetch('/api/projects'), fetch('/api/team')]);
-        if (active && projRes.ok) {
-          const pData = (await projRes.json()) as { projects: PortfolioProject[] };
-          setProjects(pData.projects || []);
+        const [projRes, teamRes, fsProjects, fsProfiles] = await Promise.all([
+          fetch('/api/projects').catch(() => null),
+          fetch('/api/team').catch(() => null),
+          fetchPublicFirestoreProjects(),
+          fetchPublicFirestoreProfiles(),
+        ]);
+
+        let apiProjects: PortfolioProject[] = [];
+        if (projRes && projRes.ok) {
+          const pData = (await projRes.json()) as { projects?: PortfolioProject[] };
+          apiProjects = pData.projects || [];
         }
-        if (active && teamRes.ok) {
-          const tData = (await teamRes.json()) as { members: TeamMemberSummary[] };
-          setTeamMembers(tData.members || []);
+
+        const mergedProjectsMap = new Map<string, PortfolioProject>();
+        for (const p of fsProjects) mergedProjectsMap.set(p.id, p);
+        for (const p of apiProjects) mergedProjectsMap.set(p.id, p);
+
+        let apiLead: TeamMemberSummary | null = null;
+        let apiMembers: TeamMemberSummary[] = [];
+        if (teamRes && teamRes.ok) {
+          const tData = (await teamRes.json()) as {
+            lead?: PublicProfile;
+            members?: TeamMemberSummary[];
+          };
+          apiLead = tData.lead ?? null;
+          apiMembers = tData.members || [];
+        }
+
+        const mergedMembersMap = new Map<string, TeamMemberSummary>();
+        for (const fp of fsProfiles) {
+          if (fp.role === 'admin') {
+            if (!apiLead) apiLead = fp;
+          } else {
+            mergedMembersMap.set(fp.id, fp);
+          }
+        }
+        for (const am of apiMembers) {
+          mergedMembersMap.set(am.id, am);
+        }
+
+        if (active) {
+          setProjects(Array.from(mergedProjectsMap.values()));
+          if (apiLead) setLeadProfile(apiLead);
+          setTeamMembers(Array.from(mergedMembersMap.values()));
         }
       } catch {
         // Ignore transient startup network errors
@@ -138,33 +210,31 @@ function AppShell() {
     return () => {
       active = false;
     };
-  }, [dataFetchBucket]);
+  }, [dataFetchBucket, worldRefreshKey]);
 
-  // Build unique architectural 3D suite profiles with each developer's projects mounted on their walls
+  // Build per-floor developer profiles with authored projects mounted on their walls
   const developerProfiles: DeveloperRoomProfile[] = useMemo(() => {
-    const baseList: TeamMemberSummary[] = [
-      demoAdmin ?? {
-        id: 'lead-architect',
-        fullName: 'Atif Ubed',
-        codename: 'Team Lead',
-        specialty: 'Systems & 3D Security Lead',
-        role: 'admin',
-      },
-      ...teamMembers,
-    ];
+    const baseList: TeamMemberSummary[] = [demoAdmin ?? leadProfile, ...teamMembers];
     return baseList.map((m, idx) => {
       const devProjects = projects.filter(
         (p) =>
           p.authorUid === m.id ||
           p.authorName.toLowerCase() === m.fullName.toLowerCase() ||
           (m.role === 'admin' &&
-            (p.authorUid === 'lead-atif-ubed' || p.authorName.toLowerCase().includes('atif'))),
+            (p.authorUid === 'lead-atif-ubed' ||
+              p.authorUid === 'lead-architect' ||
+              p.authorName.toLowerCase() === leadProfile.fullName.toLowerCase())),
       );
       return buildDeveloperProfile(m, idx, devProjects);
     });
-  }, [teamMembers, projects, demoAdmin]);
+  }, [teamMembers, projects, demoAdmin, leadProfile]);
 
-  // Redirect legacy /?room=<id> query URLs cleanly to dedicated /room-slug routes
+  const inspectedDeveloper = useMemo(
+    () => developerProfiles.find((d) => d.id === inspectedDeveloperId) ?? null,
+    [developerProfiles, inspectedDeveloperId],
+  );
+
+  // Redirect legacy /?room=<id> query URLs cleanly to dedicated /developer-slug routes
   useEffect(() => {
     if (!isHome || !worldDataReady) return;
     const params = new URLSearchParams(location.search);
@@ -177,7 +247,6 @@ function AppShell() {
     }
   }, [isHome, worldDataReady, location.search, developerProfiles, navigate]);
 
-  // Clicking the 3D gate scrolls smoothly into the gate opening / entry point
   const handleEnterGate = useCallback(() => {
     cyberAudio.playGateOpen();
     window.scrollTo({ top: Math.round(window.innerHeight * 2.2), behavior: 'smooth' });
@@ -194,9 +263,10 @@ function AppShell() {
     [developerProfiles, navigate],
   );
 
-  const handleBreachSelect = useCallback((project: PortfolioProject) => {
-    setInspectedProject(null);
-    setBreachingProject(project);
+  const handleInspectProject = useCallback((project: PortfolioProject) => {
+    cyberAudio.playClick();
+    setInspectedDeveloperId(null);
+    setInspectedProject(project);
   }, []);
 
   const handleSelectWallFrame = useCallback(
@@ -208,22 +278,43 @@ function AppShell() {
         if (match) {
           navigate(getRoomProjectPath(match.developer, found));
         }
-        setInspectedProject(null);
-        setBreachingProject(found);
+        setInspectedDeveloperId(null);
+        setInspectedProject(found);
       }
     },
     [projects, developerProfiles, navigate],
   );
 
-  const handleBreachComplete = useCallback((project: PortfolioProject) => {
+  const handleOpenDeveloperBio = useCallback((developerOrId: DeveloperRoomProfile | string) => {
     cyberAudio.playClick();
-    setBreachingProject(null);
-    setInspectedProject(project);
+    setInspectedProject(null);
+    setInspectedDeveloperId(
+      typeof developerOrId === 'string' ? developerOrId : developerOrId.id,
+    );
   }, []);
 
-  const handleBreachCancel = useCallback(() => {
-    setBreachingProject(null);
+  const handleSelectLounge = useCallback(() => {
+    cyberAudio.playClick();
+    setInteractiveProjectId(null);
+    setCameraPreset((prev) => (prev === 'lounge' ? 'gallery' : 'lounge'));
   }, []);
+
+  const homePageElement = (
+    <HomePage
+      developers={developerProfiles}
+      totalProjects={projects.length}
+      worldDataReady={worldDataReady}
+      onSelectProjectForBreach={handleInspectProject}
+      onOpenDeveloperBio={handleOpenDeveloperBio}
+      cameraPreset={cameraPreset}
+      onChangeCameraPreset={setCameraPreset}
+      wallDisplayMode={wallDisplayMode}
+      onChangeWallDisplayMode={setWallDisplayMode}
+      interactiveProjectId={interactiveProjectId}
+      onChangeInteractiveProjectId={setInteractiveProjectId}
+      hoverTarget={hoverTarget}
+    />
+  );
 
   return (
     <GuideTourProvider developers={developerProfiles}>
@@ -233,50 +324,29 @@ function AppShell() {
           onEnterGate={handleEnterGate}
           developers={developerProfiles}
           onSelectDeveloper={handleSelectDeveloper}
+          onSelectDeveloperBio={handleOpenDeveloperBio}
           onSelectProjectWallFrame={handleSelectWallFrame}
-          breachActive={Boolean(breachingProject)}
+          onSelectLounge={handleSelectLounge}
+          onHoverTarget={setHoverTarget}
+          cameraPreset={cameraPreset}
+          wallDisplayMode={wallDisplayMode}
+          interactiveProjectId={interactiveProjectId}
+          breachActive={false}
         />
-        <CustomCursor breachActive={Boolean(breachingProject)} />
+        <CustomCursor />
         <TopNav />
 
         <main className={isHome ? 'pointer-events-none' : undefined}>
           <Routes>
-            <Route
-              path="/"
-              element={
-                <HomePage
-                  developers={developerProfiles}
-                  worldDataReady={worldDataReady}
-                  onSelectProjectForBreach={handleBreachSelect}
-                />
-              }
-            />
-            <Route
-              path="/rooms/:roomSlug/:projectSlug"
-              element={
-                <HomePage
-                  developers={developerProfiles}
-                  worldDataReady={worldDataReady}
-                  onSelectProjectForBreach={handleBreachSelect}
-                />
-              }
-            />
-            <Route
-              path="/rooms/:roomSlug"
-              element={
-                <HomePage
-                  developers={developerProfiles}
-                  worldDataReady={worldDataReady}
-                  onSelectProjectForBreach={handleBreachSelect}
-                />
-              }
-            />
+            <Route path="/" element={homePageElement} />
+            <Route path="/rooms/:roomSlug/:projectSlug" element={homePageElement} />
+            <Route path="/rooms/:roomSlug" element={homePageElement} />
             <Route
               path="/projects"
               element={
                 <ProjectsPage
                   developers={developerProfiles}
-                  onSelectProjectForBreach={handleBreachSelect}
+                  onSelectProjectForBreach={handleInspectProject}
                 />
               }
             />
@@ -284,54 +354,34 @@ function AppShell() {
               path="/projects/:id"
               element={<ProjectDetailPage developers={developerProfiles} />}
             />
-            <Route path="/team" element={<TeamPage />} />
+            <Route
+              path="/team"
+              element={<TeamPage onInspectDeveloper={handleOpenDeveloperBio} />}
+            />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/admin" element={<AdminDashboardPage />} />
-            <Route path="/studio" element={<PublishStudioPage />} />
             <Route
-              path="/:roomSlug/:projectSlug"
-              element={
-                <HomePage
-                  developers={developerProfiles}
-                  worldDataReady={worldDataReady}
-                  onSelectProjectForBreach={handleBreachSelect}
-                />
-              }
+              path="/studio"
+              element={<PublishStudioPage onDataUpdated={triggerWorldRefresh} />}
             />
-            <Route
-              path="/:roomSlug"
-              element={
-                <HomePage
-                  developers={developerProfiles}
-                  worldDataReady={worldDataReady}
-                  onSelectProjectForBreach={handleBreachSelect}
-                />
-              }
-            />
-            <Route
-              path="*"
-              element={
-                <HomePage
-                  developers={developerProfiles}
-                  worldDataReady={worldDataReady}
-                  onSelectProjectForBreach={handleBreachSelect}
-                />
-              }
-            />
+            <Route path="/:roomSlug/:projectSlug" element={homePageElement} />
+            <Route path="/:roomSlug" element={homePageElement} />
+            <Route path="*" element={homePageElement} />
           </Routes>
         </main>
-
-        <BreachOverlay
-          project={breachingProject}
-          onComplete={handleBreachComplete}
-          onCancel={handleBreachCancel}
-        />
 
         <ProjectInspectorModal
           project={inspectedProject}
           developers={developerProfiles}
           onClose={() => setInspectedProject(null)}
+        />
+
+        <DeveloperProfileModal
+          developer={inspectedDeveloper}
+          onClose={() => setInspectedDeveloperId(null)}
+          onVisitFloor={handleSelectDeveloper}
+          onInspectProject={handleInspectProject}
         />
       </div>
     </GuideTourProvider>

@@ -4,12 +4,13 @@ import { KeyRound, LogIn, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
-  const { user, status, loginWithCredentials, claimAdminPasscode, loginWithGoogle } = useAuth();
+  const { user, status, loginWithCredentials, claimAdminPasscode } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [claimPassword, setClaimPassword] = useState('');
+  const [claimConfirmPassword, setClaimConfirmPassword] = useState('');
   const [claimMode, setClaimMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -40,31 +41,29 @@ export function LoginPage() {
   async function handleClaim(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    if (claimPassword.length < 8) {
+      setError('Passcode must be at least 8 characters.');
+      return;
+    }
+    if (claimPassword !== claimConfirmPassword) {
+      setError('Passcode and Confirm Passcode do not match.');
+      return;
+    }
     setSubmitting(true);
     const adminEmail = status?.adminEmail || 'atifubedsoomro@gmail.com';
-    const res = await claimAdminPasscode(adminEmail, claimPassword);
+    const res = await claimAdminPasscode(adminEmail, claimPassword, claimConfirmPassword);
     setSubmitting(false);
     if (!res.ok) {
       setError(res.error || 'Could not initialize admin passcode.');
     }
   }
 
-  async function handleGoogle() {
-    setError('');
-    setSubmitting(true);
-    const res = await loginWithGoogle();
-    setSubmitting(false);
-    if (!res.ok) {
-      setError(res.error || 'Google sign-in not authorized.');
-    }
-  }
-
   return (
     <div className="relative z-10 mx-auto max-w-xl px-6 py-16 lg:px-10">
       <div className="rounded-2xl border border-[#314468] bg-[#151E31] p-8 shadow-xl sm:p-10">
-        <p className="font-mono text-xs text-[#00F0FF] uppercase">Squad Access Portal</p>
+        <p className="font-mono text-xs text-[#00F0FF] uppercase">Member Portal</p>
         <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-[#F8FAFC]">
-          Sign In to Team Terminator
+          Sign In to Team Terminators
         </h1>
 
         {error && (
@@ -109,7 +108,7 @@ export function LoginPage() {
             </div>
             <div>
               <label htmlFor="claimPassword" className="block text-xs font-medium text-[#CBD5E1]">
-                Initialize Lead Passcode (min 8 characters)
+                New Admin Passcode (min 8 characters)
               </label>
               <input
                 id="claimPassword"
@@ -119,7 +118,26 @@ export function LoginPage() {
                 maxLength={128}
                 value={claimPassword}
                 onChange={(e) => setClaimPassword(e.target.value)}
-                placeholder="Enter Admin passcode"
+                placeholder="Create Admin passcode"
+                className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] focus:border-[#00F0FF] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="claimConfirmPassword"
+                className="block text-xs font-medium text-[#CBD5E1]"
+              >
+                Confirm Admin Passcode
+              </label>
+              <input
+                id="claimConfirmPassword"
+                type="password"
+                required
+                minLength={8}
+                maxLength={128}
+                value={claimConfirmPassword}
+                onChange={(e) => setClaimConfirmPassword(e.target.value)}
+                placeholder="Re-enter Admin passcode"
                 className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] focus:border-[#00F0FF] focus:outline-none"
               />
             </div>
@@ -174,23 +192,8 @@ export function LoginPage() {
           </form>
         )}
 
-        <div className="my-6 flex items-center gap-4">
-          <div className="h-px flex-1 bg-[#263552]" />
-          <span className="text-xs text-[#7D899E]">or</span>
-          <div className="h-px flex-1 bg-[#263552]" />
-        </div>
-
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={handleGoogle}
-          className="cyber-btn-secondary inline-flex w-full items-center justify-center gap-2 px-6 py-3 text-sm font-semibold disabled:opacity-50"
-        >
-          Continue with Google
-        </button>
-
         <div className="mt-8 border-t border-[#263552] pt-5 text-center text-xs text-[#94A3B8]">
-          Not on the squad yet?{' '}
+          Not on the team yet?{' '}
           <Link to="/register" className="font-semibold text-[#00F0FF] hover:underline">
             Register as a New Team Member
           </Link>

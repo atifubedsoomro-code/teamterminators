@@ -109,4 +109,13 @@ export const DIRTY_DOZEN_ASSERTIONS: SecurityAssertion[] = [
     expected: 'PERMISSION_DENIED',
     rationale: 'Immutable fields createdAt and authorUid cannot be altered on update.',
   },
+  {
+    id: 'DD-13',
+    collection: '/profiles/m1',
+    operation: 'update',
+    actor: 'member',
+    expected: 'PERMISSION_DENIED',
+    rationale: 'Members cannot modify another developer profile or escalate role/status.',
+  },
 ];
+

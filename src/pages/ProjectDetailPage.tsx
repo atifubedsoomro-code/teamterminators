@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, DoorOpen, ExternalLink, Globe, Image as ImageIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ExternalLink, Globe, Image as ImageIcon } from 'lucide-react';
+import { ResponsiveLivePreviewStage } from '../components/ResponsiveLivePreviewStage';
 import { TypewriterText } from '../components/TypewriterText';
 import { displayAuthorName } from '../lib/displayAuthor';
 import { findRoomForProject, getRoomProjectPath } from '../lib/roomRoutes';
@@ -76,17 +77,17 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
         Back to Projects
       </Link>
 
-      <div className="mt-6 rounded-2xl border border-[#314468] bg-[#151E31] p-6 shadow-xl sm:p-8">
-        <div className="flex flex-col justify-between gap-4 border-b border-[#263552] pb-6 sm:flex-row sm:items-end">
+      <div className="glass-studio-card mt-6 rounded-2xl p-6 sm:p-8">
+        <div className="flex flex-col justify-between gap-4 border-b border-white/[0.08] pb-6 sm:flex-row sm:items-end">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
-              <span className="text-[#00F0FF]">{project.category}</span>
+              <span className="text-[#38BDF8]">{project.category}</span>
               <span aria-hidden="true">·</span>
               <span>{displayAuthorName(project.authorName)}</span>
               <span aria-hidden="true">·</span>
               <span>{project.authorRole}</span>
             </div>
-            <h1 className="font-display mt-2 text-3xl font-bold text-[#F8FAFC]">
+            <h1 className="font-display mt-2 text-3xl font-bold text-white">
               <TypewriterText text={project.title} speedMs={24} />
             </h1>
             <p className="mt-2 text-sm text-[#CBD5E1]">
@@ -100,8 +101,8 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
                 to={roomProjectPath}
                 className="cyber-btn-secondary inline-flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-semibold"
               >
-                <DoorOpen className="h-3.5 w-3.5 text-[#00F0FF]" />
-                View in 3D Room
+                <Building2 className="h-3.5 w-3.5 text-[#38BDF8]" />
+                View on 3D Floor
               </Link>
             )}
             <a
@@ -118,22 +119,26 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
 
         {/* Preview Toggle */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex gap-1 rounded-xl border border-[#2A3B5E] bg-[#0F172A] p-1">
+          <div className="inline-flex gap-1 rounded-xl border border-white/[0.12] bg-[#060B16]/70 p-1">
             <button
               type="button"
               onClick={() => setViewMode('live')}
               className={`cyber-tab inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold ${
-                viewMode === 'live' ? 'bg-[#00F0FF] text-[#0B1120]' : 'text-[#CBD5E1] hover:text-white'
+                viewMode === 'live'
+                  ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
+                  : 'text-[#CBD5E1] hover:text-white'
               }`}
             >
               <Globe className="h-3.5 w-3.5" />
-              Live Preview
+              Live Responsive Preview
             </button>
             <button
               type="button"
               onClick={() => setViewMode('screenshots')}
               className={`cyber-tab inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold ${
-                viewMode === 'screenshots' ? 'bg-[#00F0FF] text-[#0B1120]' : 'text-[#CBD5E1] hover:text-white'
+                viewMode === 'screenshots'
+                  ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
+                  : 'text-[#CBD5E1] hover:text-white'
               }`}
             >
               <ImageIcon className="h-3.5 w-3.5" />
@@ -145,14 +150,7 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
 
         <div className="mt-4">
           {viewMode === 'live' ? (
-            <div className="aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#2A3B5E] bg-[#0F172A]">
-              <iframe
-                src={project.liveUrl}
-                title={`Live preview of ${project.title}`}
-                sandbox="allow-scripts allow-same-origin allow-forms"
-                className="h-full w-full border-0"
-              />
-            </div>
+            <ResponsiveLivePreviewStage liveUrl={project.liveUrl} title={project.title} />
           ) : screenshots.length > 0 ? (
             <div>
               <div className="aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#2A3B5E] bg-[#0F172A]">

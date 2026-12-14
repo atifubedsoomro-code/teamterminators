@@ -1,21 +1,50 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Send, Shield } from 'lucide-react';
+import { Camera, CheckCircle2, Send, Shield, Trash2 } from 'lucide-react';
+import { compressProfileImage } from '../lib/imageUpload';
 
 export function RegisterPage() {
   const [fullName, setFullName] = useState('');
   const [codename, setCodename] = useState('');
   const [email, setEmail] = useState('');
   const [specialty, setSpecialty] = useState('Full-Stack Engineering');
+  const [location, setLocation] = useState('');
+  const [tagline, setTagline] = useState('');
+  const [photoURL, setPhotoURL] = useState('');
   const [portfolioUrl, setPortfolioUrl] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [motivation, setMotivation] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
 
+  const passwordsMismatch = Boolean(confirmPassword && password !== confirmPassword);
+
+  async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    try {
+      const compressed = await compressProfileImage(file, 256);
+      setPhotoURL(compressed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to process image.');
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Password and Confirm Password do not match.');
+      return;
+    }
     setSubmitting(true);
     try {
       const resp = await fetch('/api/register', {
@@ -23,10 +52,15 @@ export function RegisterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName,
-          codename,
+          codename: codename.trim() || fullName.trim(),
           email,
           specialty,
+          location,
+          tagline,
+          photoURL,
           portfolioUrl,
+          password,
+          confirmPassword,
           motivation,
         }),
       });
@@ -46,14 +80,14 @@ export function RegisterPage() {
   return (
     <div className="relative z-10 mx-auto max-w-4xl px-6 py-16 lg:px-10">
       <div className="rounded-2xl border border-[#314468] bg-[#151E31] p-8 shadow-xl sm:p-10">
-        <p className="font-mono text-xs text-[#00F0FF] uppercase">Team Onboarding</p>
+        <p className="font-mono text-xs text-[#00F0FF] uppercase">Developer Onboarding</p>
         <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-balance text-[#F8FAFC] sm:text-4xl">
-          Register as a Team Terminator Member
+          Register as a Team Terminators Developer
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#CBD5E1]">
-          Requests go directly to the{' '}
-          <strong className="text-[#F8FAFC]">Team Lead</strong>. Once approved, you receive login
-          credentials and team guidelines via email.
+          Choose your own account password now. Once the{' '}
+          <strong className="text-[#F8FAFC]">Team Lead</strong> approves your profile, your floor
+          appears in the 3D building and you can sign in immediately with your chosen credentials.
         </p>
 
         {submittedEmail ? (
@@ -66,19 +100,14 @@ export function RegisterPage() {
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[#CBD5E1]">
                   Your request for <span className="font-mono text-[#00F0FF]">{submittedEmail}</span>{' '}
-                  is awaiting approval.
+                  is awaiting review. Once approved, sign in using your email and the password you
+                  created here.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
-                  <Link
-                    to="/"
-                    className="cyber-btn-primary px-5 py-2.5 text-xs font-bold"
-                  >
+                  <Link to="/" className="cyber-btn-primary px-5 py-2.5 text-xs font-bold">
                     Back to Portfolio
                   </Link>
-                  <Link
-                    to="/login"
-                    className="cyber-btn-secondary px-5 py-2.5 text-xs font-semibold"
-                  >
+                  <Link to="/login" className="cyber-btn-secondary px-5 py-2.5 text-xs font-semibold">
                     Member Login
                   </Link>
                 </div>
@@ -95,6 +124,55 @@ export function RegisterPage() {
                 {error}
               </div>
             )}
+
+            {/* Optional Profile Picture */}
+            <div className="flex flex-col gap-4 rounded-xl border border-[#2A3B5E] bg-[#0F172A] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-4">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#314468] bg-[#151E31]">
+                  {photoURL ? (
+                    <img
+                      src={photoURL}
+                      alt="Profile preview"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center font-mono text-xs text-[#64748B]">
+                      Photo
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-[#F8FAFC]">Profile Picture (Optional)</p>
+                  <p className="mt-0.5 text-xs text-[#94A3B8]">
+                    Shown on the Team directory and your interactive 3D developer profile.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="cyber-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-3.5 py-2 text-xs font-semibold">
+                  <Camera className="h-3.5 w-3.5 text-[#00F0FF]" />
+                  <span>Upload Photo</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleAvatarUpload}
+                    className="sr-only"
+                  />
+                </label>
+                {photoURL && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoURL('')}
+                    className="cyber-btn-danger inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
 
             <div className="grid gap-6 sm:grid-cols-2">
               <div>
@@ -116,17 +194,15 @@ export function RegisterPage() {
 
               <div>
                 <label htmlFor="codename" className="block text-xs font-medium text-[#CBD5E1]">
-                  Preferred Codename
+                  Display Handle / Title (Optional)
                 </label>
                 <input
                   id="codename"
                   type="text"
-                  required
-                  minLength={2}
                   maxLength={60}
                   value={codename}
                   onChange={(e) => setCodename(e.target.value)}
-                  placeholder="e.g. VORTEX-7"
+                  placeholder="Defaults to your Full Name"
                   className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:border-[#00F0FF] focus:outline-none"
                 />
               </div>
@@ -168,17 +244,95 @@ export function RegisterPage() {
               </div>
             </div>
 
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div>
+                <label htmlFor="regPassword" className="block text-xs font-medium text-[#CBD5E1]">
+                  Create Password (min 8 characters)
+                </label>
+                <input
+                  id="regPassword"
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter a strong password"
+                  className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:border-[#00F0FF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="regConfirmPassword"
+                  className="block text-xs font-medium text-[#CBD5E1]"
+                >
+                  Confirm Password
+                </label>
+                <input
+                  id="regConfirmPassword"
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your password"
+                  className={`mt-2 w-full rounded-xl border bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none ${
+                    passwordsMismatch
+                      ? 'border-[#FF2A6D] focus:border-[#FF2A6D]'
+                      : 'border-[#2A3B5E] focus:border-[#00F0FF]'
+                  }`}
+                />
+                {passwordsMismatch && (
+                  <p className="mt-1.5 text-xs text-[#FDA4AF]">Passwords do not match.</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div>
+                <label htmlFor="location" className="block text-xs font-medium text-[#CBD5E1]">
+                  Location (Optional)
+                </label>
+                <input
+                  id="location"
+                  type="text"
+                  maxLength={80}
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="e.g. Lahore · Remote"
+                  className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:border-[#00F0FF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="portfolioUrl" className="block text-xs font-medium text-[#CBD5E1]">
+                  GitHub or Portfolio URL (Optional)
+                </label>
+                <input
+                  id="portfolioUrl"
+                  type="url"
+                  maxLength={500}
+                  value={portfolioUrl}
+                  onChange={(e) => setPortfolioUrl(e.target.value)}
+                  placeholder="https://github.com/username"
+                  className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:border-[#00F0FF] focus:outline-none"
+                />
+              </div>
+            </div>
+
             <div>
-              <label htmlFor="portfolioUrl" className="block text-xs font-medium text-[#CBD5E1]">
-                GitHub or Portfolio URL (Optional)
+              <label htmlFor="tagline" className="block text-xs font-medium text-[#CBD5E1]">
+                Headline / Role Tagline (Optional)
               </label>
               <input
-                id="portfolioUrl"
-                type="url"
-                maxLength={500}
-                value={portfolioUrl}
-                onChange={(e) => setPortfolioUrl(e.target.value)}
-                placeholder="https://github.com/username"
+                id="tagline"
+                type="text"
+                maxLength={200}
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="e.g. Building responsive TypeScript web apps and 3D interfaces"
                 className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:border-[#00F0FF] focus:outline-none"
               />
             </div>
@@ -207,7 +361,7 @@ export function RegisterPage() {
               </p>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || passwordsMismatch}
                 className="cyber-btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap px-6 py-3 text-sm font-bold disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />

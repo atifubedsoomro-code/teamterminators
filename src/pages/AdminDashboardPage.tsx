@@ -185,9 +185,9 @@ export function AdminDashboardPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 border-b border-[#263552] pb-8 sm:flex-row sm:items-center">
         <div>
-          <p className="font-mono text-xs text-[#00F0FF] uppercase">Command Console · Team Lead</p>
+          <p className="font-mono text-xs text-[#00F0FF] uppercase">Team Lead Console</p>
           <h1 className="font-display mt-1 text-3xl font-bold text-[#F8FAFC]">
-            Team Approvals &amp; Credential Dispatch
+            Team Approvals &amp; Portfolio Management
           </h1>
           <p className="mt-1 text-sm text-[#94A3B8]">
             Signed in as <span className="font-mono text-[#F8FAFC]">{user.email}</span>
@@ -195,6 +195,12 @@ export function AdminDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/studio?tab=profile"
+            className="cyber-btn-secondary whitespace-nowrap px-4 py-2.5 text-xs font-semibold"
+          >
+            Edit My Profile
+          </Link>
           <Link
             to="/studio"
             className="cyber-btn-primary whitespace-nowrap px-4 py-2.5 text-xs font-bold"
@@ -232,12 +238,13 @@ export function AdminDashboardPage() {
                   : 'Member Approved · Ready to Dispatch Email'}
               </p>
               <h2 className="font-display mt-1 text-xl font-bold text-[#F8FAFC]">
-                Credentials &amp; Guidelines for {dispatchInfo.member.fullName} (
-                {dispatchInfo.member.codename})
+                Onboarding Guidelines for {dispatchInfo.member.fullName}
               </h2>
               <p className="mt-2 font-mono text-xs text-[#CBD5E1]">
-                Email: <span className="text-[#00F0FF]">{dispatchInfo.member.email}</span> ·
-                Password: <span className="text-[#B8FF00]">{dispatchInfo.generatedPassword}</span>
+                Email: <span className="text-[#00F0FF]">{dispatchInfo.member.email}</span> ·{' '}
+                {dispatchInfo.usesApplicantPassword
+                  ? 'Member activates using their chosen registration password'
+                  : 'Member account activated'}
               </p>
             </div>
 
@@ -326,7 +333,7 @@ export function AdminDashboardPage() {
                     className="cyber-btn-lime inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-bold disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5" />
-                    Approve &amp; Send Credentials
+                    Approve Member
                   </button>
                   <button
                     type="button"

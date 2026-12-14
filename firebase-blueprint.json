@@ -43,7 +43,7 @@
         },
         "screenshots": {
           "type": "array",
-          "description": "Up to 6 screenshot URLs or curated local asset paths"
+          "description": "Up to 6 screenshot URLs, compressed image data URLs (<= 160KB), or curated local asset paths"
         },
         "bulletPoints": {
           "type": "array",
@@ -266,12 +266,57 @@
         }
       },
       "required": ["email", "fullName", "role", "createdAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public, non-PII developer profile powering 3D floors, Team cards, and seated desk bios.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "codename": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "specialty": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["member", "admin"] },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "bio": { "type": "string", "maxLength": 1500 },
+        "skills": { "type": "array" },
+        "location": { "type": "string", "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 150000 },
+        "github": { "type": "string", "maxLength": 300 },
+        "linkedin": { "type": "string", "maxLength": 300 },
+        "website": { "type": "string", "maxLength": 300 },
+        "accent": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fullName",
+        "codename",
+        "specialty",
+        "role",
+        "tagline",
+        "bio",
+        "skills",
+        "location",
+        "photoURL",
+        "github",
+        "linkedin",
+        "website",
+        "accent",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/projects/{projectId}": {
       "schema": { "$ref": "#/entities/Project" },
-      "description": "Publicly readable portfolio projects authored by Team Terminator lead and approved members."
+      "description": "Publicly readable portfolio projects authored by Team Terminators lead and approved members."
+    },
+    "/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Publicly readable non-PII developer profiles displayed on 3D building floors and the Team directory."
     },
     "/memberRequests/{requestId}": {
       "schema": { "$ref": "#/entities/MemberRequest" },
@@ -279,7 +324,7 @@
     },
     "/approvedMembers/{memberId}": {
       "schema": { "$ref": "#/entities/ApprovedMember" },
-      "description": "Approved Team Terminator members with project publishing permissions."
+      "description": "Approved Team Terminators members with project publishing permissions."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
@@ -287,3 +332,4 @@
     }
   }
 }
+

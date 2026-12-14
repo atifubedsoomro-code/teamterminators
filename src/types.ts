@@ -40,6 +40,9 @@ export interface MemberRequest {
   specialty: string;
   portfolioUrl: string;
   motivation: string;
+  location?: string;
+  tagline?: string;
+  photoURL?: string;
   status: 'pending' | 'approved' | 'rejected';
   reviewedBy?: string;
   createdAt: string;
@@ -55,6 +58,15 @@ export interface ApprovedMemberPublic {
   role: 'member' | 'admin';
   status: 'active' | 'revoked';
   approvedBy: string;
+  tagline?: string;
+  bio?: string;
+  skills?: string[];
+  location?: string;
+  photoURL?: string;
+  github?: string;
+  linkedin?: string;
+  website?: string;
+  accent?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -64,16 +76,16 @@ export interface ApprovedMemberPublic {
  * Never contains email or credentials. Drives the 3D offices, Team page and desk character.
  */
 export interface PublicProfile {
-  id: string; // Firebase Auth uid
+  id: string; // Firebase Auth uid or server uid
   fullName: string;
-  codename: string; // short handle, e.g. "Neo"
+  codename: string; // short handle, e.g. "Atif Ubed"
   specialty: string;
   role: 'member' | 'admin';
   tagline: string;
   bio: string;
   skills: string[];
   location: string;
-  photoURL: string; // small (~256px) JPEG data URL, or ''
+  photoURL: string; // small (~256px) JPEG data URL, asset path, or ''
   github: string;
   linkedin: string;
   website: string;
@@ -83,6 +95,27 @@ export interface PublicProfile {
   updatedAt: string;
 }
 
+export interface ProfileUpdateInput {
+  fullName?: string;
+  codename?: string;
+  specialty?: string;
+  tagline?: string;
+  bio?: string;
+  skills?: string[];
+  location?: string;
+  photoURL?: string;
+  github?: string;
+  linkedin?: string;
+  website?: string;
+  accent?: string;
+}
+
+export interface ProfileResponse {
+  profile: PublicProfile;
+  completionPercent: number;
+  missingFields: string[];
+}
+
 export interface AuthUser {
   uid: string;
   email: string;
@@ -90,7 +123,8 @@ export interface AuthUser {
   codename: string;
   role: 'admin' | 'member';
   specialty: string;
-  authSource: 'credentials' | 'google';
+  photoURL?: string;
+  authSource: 'credentials';
 }
 
 export interface AuthStatus {
@@ -102,10 +136,11 @@ export interface AuthStatus {
 
 export interface ApprovalEmailDispatch {
   member: ApprovedMemberPublic;
-  generatedPassword: string;
+  usesApplicantPassword: boolean;
   emailDispatchedVia: 'smtp' | 'preview';
   smtpMessageId?: string;
   emailSubject: string;
   emailBody: string;
   mailtoUrl: string;
 }
+

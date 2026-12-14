@@ -28,12 +28,13 @@ export function getRoomSlugFromProfile(dev: {
   fullName: string;
   codename?: string;
 }): string {
-  if (dev.role === 'admin' || dev.id === 'lead-architect' || dev.id === 'lead-atif-ubed') {
-    return 'executive-suite';
-  }
-  const base = slugifySegment(dev.fullName) || slugifySegment(dev.codename || '') || slugifySegment(dev.id) || 'studio';
+  const base =
+    slugifySegment(dev.fullName) ||
+    slugifySegment(dev.codename || '') ||
+    slugifySegment(dev.id) ||
+    'floor';
   if (RESERVED_TOP_ROUTES.has(base)) {
-    return `${base}-room`;
+    return `${base}-studio`;
   }
   return base;
 }
@@ -75,12 +76,11 @@ export function findRoomForProject(
     }
   }
 
-  // Fallback match by author metadata if project isn't in a developer array yet
   const fallbackIdx = developers.findIndex(
     (d) =>
       d.id === project.authorUid ||
-      (d.role === 'admin' &&
-        (project.authorUid === 'lead-atif-ubed' || /atif/i.test(project.authorName))),
+      slugifySegment(d.fullName) === slugifySegment(project.authorName) ||
+      (d.role === 'admin' && project.authorUid === 'lead-atif-ubed'),
   );
   if (fallbackIdx !== -1) {
     return { roomIndex: fallbackIdx, projectIndex: 0, developer: developers[fallbackIdx] };
@@ -103,9 +103,12 @@ export function resolveRoomAndProjectFromSlugs(
       (d) =>
         slugifySegment(d.id) === targetRoom ||
         slugifySegment(d.codename) === targetRoom ||
-        (d.role !== 'admin' && slugifySegment(d.fullName) === targetRoom) ||
+        slugifySegment(d.fullName) === targetRoom ||
         (d.role === 'admin' &&
-          (targetRoom === 'lead-architect' || targetRoom === 'lead-atif-ubed' || targetRoom === 'room-01')),
+          (targetRoom === 'executive-suite' ||
+            targetRoom === 'lead-architect' ||
+            targetRoom === 'lead-atif-ubed' ||
+            targetRoom === 'floor-01')),
     );
   }
 

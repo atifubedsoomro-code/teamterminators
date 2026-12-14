@@ -45,11 +45,11 @@ export function ProjectsPage({ developers, onSelectProjectForBreach }: ProjectsP
 
   return (
     <div className="relative z-10 mx-auto max-w-[1440px] px-6 py-14 lg:px-10">
-      <div className="flex flex-col justify-between gap-6 border-b border-[#263552] pb-8 lg:flex-row lg:items-end">
+      <div className="flex flex-col justify-between gap-6 border-b border-white/[0.08] pb-8 lg:flex-row lg:items-end">
         <div>
-          <p className="font-mono text-xs text-[#00F0FF] uppercase">Portfolio Archive</p>
-          <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-[#F8FAFC] sm:text-4xl">
-            <TypewriterText text="Team Terminator Projects" speedMs={24} triggerOnView />
+          <p className="font-mono text-xs text-[#38BDF8] uppercase">Portfolio Archive</p>
+          <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <TypewriterText text="Team Terminators Projects" speedMs={24} triggerOnView />
           </h1>
         </div>
 
@@ -81,8 +81,8 @@ export function ProjectsPage({ developers, onSelectProjectForBreach }: ProjectsP
               onClick={() => setActiveCategory(cat)}
               className={`cyber-tab whitespace-nowrap shrink-0 border px-4 py-2 text-xs font-semibold ${
                 active
-                  ? 'border-[#00F0FF] bg-[#00F0FF] text-[#0B1120]'
-                  : 'border-[#314468] bg-[#151E31] text-[#CBD5E1] hover:border-[#00F0FF] hover:text-white'
+                  ? 'border-[#7DD3FC]/60 bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
+                  : 'border-white/[0.12] bg-[#0B1222]/55 text-[#CBD5E1] backdrop-blur-md hover:border-[#38BDF8]/60 hover:text-white'
               }`}
             >
               {cat}
@@ -94,17 +94,17 @@ export function ProjectsPage({ developers, onSelectProjectForBreach }: ProjectsP
       {loading ? (
         <div className="mt-8 grid gap-6 md:grid-cols-2">
           {[1, 2].map((n) => (
-            <div key={n} className="h-96 rounded-2xl border border-[#314468] bg-[#151E31] p-6">
-              <div className="h-48 rounded-xl bg-[#1E2B45]" />
-              <div className="mt-6 h-5 w-1/2 rounded-lg bg-[#1E2B45]" />
-              <div className="mt-3 h-4 w-4/5 rounded-lg bg-[#1E2B45]" />
+            <div key={n} className="glass-studio-card h-96 rounded-2xl p-6">
+              <div className="h-48 rounded-xl bg-white/[0.06]" />
+              <div className="mt-6 h-5 w-1/2 rounded-lg bg-white/[0.06]" />
+              <div className="mt-3 h-4 w-4/5 rounded-lg bg-white/[0.06]" />
             </div>
           ))}
         </div>
       ) : filteredProjects.length === 0 ? (
-        <div className="mt-10 rounded-2xl border border-[#314468] bg-[#151E31] p-12 text-center shadow-lg">
-          <FolderKanban className="mx-auto h-10 w-10 text-[#00F0FF]" />
-          <h2 className="font-display mt-4 text-xl font-bold text-[#F8FAFC]">
+        <div className="glass-studio-card mt-10 rounded-2xl p-12 text-center">
+          <FolderKanban className="mx-auto h-10 w-10 text-[#38BDF8]" />
+          <h2 className="font-display mt-4 text-xl font-bold text-white">
             {activeCategory === 'All'
               ? 'No Projects Published Yet'
               : `No Projects in ${activeCategory}`}

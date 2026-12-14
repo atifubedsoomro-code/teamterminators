@@ -2,24 +2,54 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 import {
   buildDeveloperRoomMesh,
   buildHeadquartersBuilding,
+  FLOOR_HEIGHT,
   type BuiltDeveloperRoom,
   type DeveloperRoomProfile,
+  type HeadquartersBuildingAssembly,
+  type WallFrameAnchor,
 } from '../three/developerRooms';
 import { buildIslandEnvironment } from '../three/islandEnvironment';
 import { evaluateTourScroll } from '../lib/worldScrollTour';
 
 export type WorldCameraMode = 'gate' | 'hq' | 'room';
+export type StudioCameraPreset = 'auto' | 'gallery' | 'screen' | 'desk' | 'lounge';
+export type WallDisplayMode = 'live' | 'thumbnail';
+
+export interface StudioHoverTarget {
+  kind: 'gate' | 'project' | 'desk' | 'lounge' | 'room';
+  label: string;
+  hint: string;
+  projectId?: string;
+  developerId?: string;
+}
 
 interface CyberWorld3DProps {
   isHomeTour: boolean;
   onEnterGate: () => void;
   developers: DeveloperRoomProfile[];
   onSelectDeveloper: (devId: string) => void;
+  onSelectDeveloperBio?: (devId: string) => void;
   onSelectProjectWallFrame?: (projectId: string) => void;
+  onSelectLounge?: (devId: string) => void;
+  onHoverTarget?: (target: StudioHoverTarget | null) => void;
+  cameraPreset?: StudioCameraPreset;
+  wallDisplayMode?: WallDisplayMode;
+  interactiveProjectId?: string | null;
   breachActive: boolean;
+}
+
+interface WallCssOverlay {
+  anchor: WallFrameAnchor;
+  cssObj: CSS3DObject;
+  wrapper: HTMLDivElement;
+  iframe: HTMLIFrameElement | null;
+  img: HTMLImageElement | null;
+  lastMode: WallDisplayMode | null;
+  lastInteractive: boolean | null;
 }
 
 const _targetCamPos = new THREE.Vector3();
@@ -35,10 +65,20 @@ const _roomThresholdLook = new THREE.Vector3();
 const _frameCamPos = new THREE.Vector3();
 const _frameCamLook = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
+const _toCam = new THREE.Vector3();
 
 function smoothstep01(t: number): number {
   const c = THREE.MathUtils.clamp(t, 0, 1);
   return c * c * (3 - 2 * c);
+}
+
+function isSafeEmbedUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 export function CyberWorld3D({
@@ -46,7 +86,13 @@ export function CyberWorld3D({
   onEnterGate,
   developers,
   onSelectDeveloper,
+  onSelectDeveloperBio,
   onSelectProjectWallFrame,
+  onSelectLounge,
+  onHoverTarget,
+  cameraPreset = 'auto',
+  wallDisplayMode = 'live',
+  interactiveProjectId = null,
   breachActive,
 }: CyberWorld3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -54,11 +100,20 @@ export function CyberWorld3D({
 
   const isHomeTourRef = useRef(isHomeTour);
   const breachRef = useRef(breachActive);
+  const cameraPresetRef = useRef<StudioCameraPreset>(cameraPreset);
+  const wallDisplayModeRef = useRef<WallDisplayMode>(wallDisplayMode);
+  const interactiveProjectIdRef = useRef<string | null>(interactiveProjectId);
+
   const onEnterGateRef = useRef(onEnterGate);
   const onSelectDevRef = useRef(onSelectDeveloper);
+  const onSelectDevBioRef = useRef(onSelectDeveloperBio);
   const onSelectWallFrameRef = useRef(onSelectProjectWallFrame);
+  const onSelectLoungeRef = useRef(onSelectLounge);
+  const onHoverTargetRef = useRef(onHoverTarget);
+
   const userDraggingRef = useRef(false);
   const gateOpenRef = useRef(false);
+  const hoveredProjectIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     isHomeTourRef.current = isHomeTour;
@@ -69,10 +124,35 @@ export function CyberWorld3D({
   }, [breachActive]);
 
   useEffect(() => {
+    cameraPresetRef.current = cameraPreset;
+    if (cameraPreset !== 'auto') {
+      userDraggingRef.current = false;
+    }
+  }, [cameraPreset]);
+
+  useEffect(() => {
+    wallDisplayModeRef.current = wallDisplayMode;
+  }, [wallDisplayMode]);
+
+  useEffect(() => {
+    interactiveProjectIdRef.current = interactiveProjectId;
+  }, [interactiveProjectId]);
+
+  useEffect(() => {
     onEnterGateRef.current = onEnterGate;
     onSelectDevRef.current = onSelectDeveloper;
+    onSelectDevBioRef.current = onSelectDeveloperBio;
     onSelectWallFrameRef.current = onSelectProjectWallFrame;
-  }, [onEnterGate, onSelectDeveloper, onSelectProjectWallFrame]);
+    onSelectLoungeRef.current = onSelectLounge;
+    onHoverTargetRef.current = onHoverTarget;
+  }, [
+    onEnterGate,
+    onSelectDeveloper,
+    onSelectDeveloperBio,
+    onSelectProjectWallFrame,
+    onSelectLounge,
+    onHoverTarget,
+  ]);
 
   const syncRoomsFnRef = useRef<((devs: DeveloperRoomProfile[]) => void) | null>(null);
 
@@ -113,9 +193,8 @@ export function CyberWorld3D({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.28;
+    renderer.toneMappingExposure = 1.24;
     const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
-    // Phones render fewer pixels: big battery/thermal win with almost no visible loss.
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCoarsePointer ? 1.5 : 2),
     );
@@ -127,38 +206,46 @@ export function CyberWorld3D({
     renderer.domElement.style.height = '100%';
     container.appendChild(renderer.domElement);
 
+    // Hybrid CSS3DRenderer overlay for live interactive websites & thumbnails inside 3D wall frames
+    const cssRenderer = new CSS3DRenderer();
+    cssRenderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1));
+    cssRenderer.domElement.style.position = 'absolute';
+    cssRenderer.domElement.style.inset = '0';
+    cssRenderer.domElement.style.width = '100%';
+    cssRenderer.domElement.style.height = '100%';
+    cssRenderer.domElement.style.pointerEvents = 'none';
+    cssRenderer.domElement.style.overflow = 'hidden';
+    cssRenderer.domElement.style.display = 'none';
+    container.appendChild(cssRenderer.domElement);
+
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0b1a30);
-    scene.fog = new THREE.FogExp2(0x0b1a30, 0.0042);
+    scene.fog = new THREE.FogExp2(0x0b1a30, 0.004);
+
+    const cssScene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(
       52,
       container.clientWidth / Math.max(container.clientHeight, 1),
       0.15,
-      480,
+      500,
     );
-    // Start in Drone View above the island overlooking mountains, ocean, jungle, and the lone HQ
-    camera.position.set(0, 34, 80);
+    camera.position.set(0, 32, 82);
 
-    // Drag to orbit 360° while mouse-wheel scroll flies from Drone View down to the HQ Gate
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.07;
     controls.enablePan = false;
     controls.enableZoom = false;
     controls.minDistance = 1.5;
-    controls.maxDistance = 135;
+    controls.maxDistance = 155;
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.minPolarAngle = 0.18;
-    controls.target.set(0, 3.2, -4);
+    controls.target.set(0, 4.5, -3);
     controls.update();
 
-    // The whole experience is driven by page scroll. OrbitControls sets `touch-action: none`,
-    // which on phones swallows every swipe and makes the page impossible to scroll.
-    // `pan-y` hands vertical swipes back to the browser and keeps horizontal drag-to-orbit.
     renderer.domElement.style.touchAction = 'pan-y';
 
-    // Portrait screens are narrow: widen the vertical FOV so the building and wall frames stay in view.
     const BASE_FOV = 52;
     const applyAspect = (w: number, h: number) => {
       const aspect = w / Math.max(h, 1);
@@ -180,17 +267,16 @@ export function CyberWorld3D({
     scene.environment = envTexture;
     pmremGenerator.dispose();
 
-    // Island Daylight / Coastal Dusk Architectural Lighting Rig
     const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1a3829, 1.55);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xf8fafc, 2.55);
-    keyLight.position.set(28, 48, 36);
+    const keyLight = new THREE.DirectionalLight(0xf8fafc, 2.5);
+    keyLight.position.set(28, 52, 38);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 160;
-    const d = 56;
+    keyLight.shadow.camera.far = 175;
+    const d = 58;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
@@ -199,43 +285,183 @@ export function CyberWorld3D({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x00f0ff, 1.35);
-    rimLight.position.set(-28, 20, -28);
+    const rimLight = new THREE.DirectionalLight(0x00f0ff, 1.25);
+    rimLight.position.set(-28, 22, -28);
     scene.add(rimLight);
 
-    const atriumSkyLight = new THREE.PointLight(0xdbeafe, 6.0, 56, 1.1);
-    atriumSkyLight.position.set(0, 9.5, -2.0);
+    const atriumSkyLight = new THREE.PointLight(0xdbeafe, 5.5, 58, 1.1);
+    atriumSkyLight.position.set(0, 8.5, 11.0);
     scene.add(atriumSkyLight);
 
-    // Sculpted Private Island Terrain, Ocean, Mountains & Lush Jungle (Sole HQ Building on the Island)
     const island = buildIslandEnvironment(isSoftwareGl);
     scene.add(island.root);
 
-    // High-Class Team Terminators Office Headquarters Building
-    const hq = buildHeadquartersBuilding(isSoftwareGl);
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    hq.disposableTextures.forEach((tex) => {
-      tex.anisotropy = maxAniso;
-    });
-    scene.add(hq.root);
+    const hqContainer = new THREE.Group();
+    scene.add(hqContainer);
 
-    // Grounded Architectural Developer Suites Inside the HQ
     const suitesGroup = new THREE.Group();
     scene.add(suitesGroup);
 
+    let hq: HeadquartersBuildingAssembly | null = null;
     let builtRooms: BuiltDeveloperRoom[] = [];
+    let mountedCssRoomIdx = -1;
+    let activeWallOverlays: WallCssOverlay[] = [];
+
+    const clearWallOverlays = () => {
+      for (const ov of activeWallOverlays) {
+        cssScene.remove(ov.cssObj);
+        if (ov.iframe) {
+          ov.iframe.src = 'about:blank';
+        }
+        ov.wrapper.remove();
+      }
+      activeWallOverlays = [];
+      mountedCssRoomIdx = -1;
+    };
+
+    const mountWallOverlaysForRoom = (roomIdx: number) => {
+      if (mountedCssRoomIdx === roomIdx) return;
+      clearWallOverlays();
+      const room = builtRooms[roomIdx];
+      if (!room) return;
+      mountedCssRoomIdx = roomIdx;
+
+      for (const anchor of room.wallFrames) {
+        if (!anchor.project) continue;
+        const proj = anchor.project;
+        const domW = 1140;
+        const domH = Math.max(240, Math.round(domW * (anchor.screenHeight / anchor.screenWidth)));
+
+        const wrapper = document.createElement('div');
+        wrapper.setAttribute('data-live-wall', 'true');
+        wrapper.style.width = `${domW}px`;
+        wrapper.style.height = `${domH}px`;
+        wrapper.style.borderRadius = '16px';
+        wrapper.style.overflow = 'hidden';
+        wrapper.style.backgroundColor = '#080E1B';
+        wrapper.style.position = 'relative';
+        wrapper.style.pointerEvents = 'none';
+        wrapper.style.userSelect = 'none';
+        wrapper.style.boxSizing = 'border-box';
+
+        const fallbackBackdrop = document.createElement('div');
+        fallbackBackdrop.style.position = 'absolute';
+        fallbackBackdrop.style.inset = '0';
+        fallbackBackdrop.style.display = 'flex';
+        fallbackBackdrop.style.flexDirection = 'column';
+        fallbackBackdrop.style.alignItems = 'center';
+        fallbackBackdrop.style.justifyContent = 'center';
+        fallbackBackdrop.style.gap = '10px';
+        fallbackBackdrop.style.background =
+          'radial-gradient(circle at 50% 45%, rgba(0,240,255,0.14), #080E1B 72%)';
+        fallbackBackdrop.style.color = '#E2E8F0';
+        fallbackBackdrop.style.fontFamily = '"Chakra Petch", sans-serif';
+        fallbackBackdrop.style.pointerEvents = 'none';
+
+        const fbTitle = document.createElement('div');
+        fbTitle.textContent = proj.title;
+        fbTitle.style.fontSize = '38px';
+        fbTitle.style.fontWeight = '700';
+
+        const fbUrl = document.createElement('div');
+        fbUrl.textContent = proj.liveUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+        fbUrl.style.fontFamily = '"JetBrains Mono", monospace';
+        fbUrl.style.fontSize = '18px';
+        fbUrl.style.color = room.profile.accentHex;
+
+        fallbackBackdrop.appendChild(fbTitle);
+        fallbackBackdrop.appendChild(fbUrl);
+        wrapper.appendChild(fallbackBackdrop);
+
+        let imgEl: HTMLImageElement | null = null;
+        const shot = proj.screenshots[0];
+        if (shot) {
+          imgEl = document.createElement('img');
+          imgEl.src = shot;
+          imgEl.alt = `${proj.title} preview`;
+          imgEl.referrerPolicy = 'no-referrer';
+          imgEl.style.position = 'absolute';
+          imgEl.style.inset = '0';
+          imgEl.style.width = '100%';
+          imgEl.style.height = '100%';
+          imgEl.style.objectFit = 'cover';
+          imgEl.style.display = 'block';
+          imgEl.style.pointerEvents = 'none';
+          imgEl.onerror = () => {
+            if (imgEl) imgEl.style.display = 'none';
+          };
+          wrapper.appendChild(imgEl);
+        }
+
+        let iframeEl: HTMLIFrameElement | null = null;
+        if (isSafeEmbedUrl(proj.liveUrl)) {
+          iframeEl = document.createElement('iframe');
+          iframeEl.src = proj.liveUrl;
+          iframeEl.title = `${proj.title} live wall preview`;
+          iframeEl.loading = 'lazy';
+          iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+          iframeEl.style.position = 'absolute';
+          iframeEl.style.inset = '0';
+          iframeEl.style.width = '100%';
+          iframeEl.style.height = '100%';
+          iframeEl.style.border = '0';
+          iframeEl.style.backgroundColor = shot ? 'transparent' : '#080E1B';
+          iframeEl.style.pointerEvents = 'none';
+          wrapper.appendChild(iframeEl);
+        }
+
+        const cssObj = new CSS3DObject(wrapper);
+        cssObj.position.copy(anchor.screenWorldPos);
+        cssObj.rotation.set(0, anchor.screenYaw, 0);
+        cssObj.scale.set(anchor.screenWidth / domW, anchor.screenHeight / domH, 1);
+        cssObj.visible = false;
+        cssScene.add(cssObj);
+
+        activeWallOverlays.push({
+          anchor,
+          cssObj,
+          wrapper,
+          iframe: iframeEl,
+          img: imgEl,
+          lastMode: null,
+          lastInteractive: null,
+        });
+      }
+    };
+
+    const disposeGroup = (group: THREE.Group, textures: THREE.Texture[]) => {
+      textures.forEach((tex) => tex.dispose());
+      group.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          mesh.geometry.dispose();
+          if (Array.isArray(mesh.material)) mesh.material.forEach((mat) => mat.dispose());
+          else mesh.material.dispose();
+        }
+      });
+    };
+
+    const rebuildHq = (floorCount: number) => {
+      const targetFloors = Math.max(floorCount, 2);
+      if (hq && hq.floorCount === targetFloors) return;
+      if (hq) {
+        disposeGroup(hq.root, hq.disposableTextures);
+        hqContainer.remove(hq.root);
+      }
+      hq = buildHeadquartersBuilding(targetFloors, isSoftwareGl);
+      hq.disposableTextures.forEach((tex) => {
+        tex.anisotropy = maxAniso;
+      });
+      hqContainer.add(hq.root);
+    };
 
     const syncRooms = (devs: DeveloperRoomProfile[]) => {
+      clearWallOverlays();
+      rebuildHq(devs.length);
+
       builtRooms.forEach((r) => {
-        r.disposableTextures.forEach((tex) => tex.dispose());
-        r.anchorGroup.traverse((obj) => {
-          if ((obj as THREE.Mesh).isMesh) {
-            const mesh = obj as THREE.Mesh;
-            mesh.geometry.dispose();
-            if (Array.isArray(mesh.material)) mesh.material.forEach((mat) => mat.dispose());
-            else mesh.material.dispose();
-          }
-        });
+        disposeGroup(r.anchorGroup, r.disposableTextures);
         suitesGroup.remove(r.anchorGroup);
       });
       builtRooms = [];
@@ -257,7 +483,6 @@ export function CyberWorld3D({
       renderer.compile(scene, camera);
     }
 
-    // Continuous 60fps Scroll Coupling so Scrolling Interacts With Everything in 3D
     let rawScrollProgress = 0;
     let smoothScrollProgress = 0;
     let lastScrollY = window.scrollY;
@@ -279,10 +504,18 @@ export function CyberWorld3D({
     updateScrollMetrics();
     window.addEventListener('scroll', updateScrollMetrics, { passive: true });
 
-    // Raycaster for Interactive Gate, Developer Rooms, & Wall-Mounted Framed Project Previews
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
+    let lastEmittedHoverKey = '';
+
+    const emitHoverTarget = (target: StudioHoverTarget | null) => {
+      const key = target ? `${target.kind}:${target.projectId ?? target.developerId ?? 'gate'}` : '';
+      if (key === lastEmittedHoverKey) return;
+      lastEmittedHoverKey = key;
+      hoveredProjectIdRef.current = target?.kind === 'project' ? (target.projectId ?? null) : null;
+      onHoverTargetRef.current?.(target);
+    };
 
     const updatePointer = (e: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -296,7 +529,7 @@ export function CyberWorld3D({
 
     const onPointerUp = (e: PointerEvent) => {
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (dist > 6) return;
+      if (dist > 6 || !hq) return;
 
       updatePointer(e);
       raycaster.setFromCamera(pointerNdc, camera);
@@ -308,6 +541,7 @@ export function CyberWorld3D({
           return;
         }
       } else {
+        // 1. Project Wall Frames
         const wallFrames = builtRooms.flatMap((r) => r.projectFrameTargets);
         if (wallFrames.length > 0) {
           const frameHits = raycaster.intersectObjects(wallFrames, false);
@@ -320,6 +554,33 @@ export function CyberWorld3D({
           }
         }
 
+        // 2. Developer Desk + Seated Avatar
+        const deskProxies = builtRooms.map((r) => r.deskHitProxy);
+        if (deskProxies.length > 0) {
+          const deskHits = raycaster.intersectObjects(deskProxies, false);
+          if (deskHits.length > 0) {
+            const devBioId = deskHits[0].object.userData.developerBioId as string | undefined;
+            if (devBioId && onSelectDevBioRef.current) {
+              onSelectDevBioRef.current(devBioId);
+              return;
+            }
+          }
+        }
+
+        // 3. Studio Lounge
+        const loungeProxies = builtRooms.map((r) => r.loungeHitProxy);
+        if (loungeProxies.length > 0) {
+          const loungeHits = raycaster.intersectObjects(loungeProxies, false);
+          if (loungeHits.length > 0) {
+            const loungeDevId = loungeHits[0].object.userData.loungeZoneId as string | undefined;
+            if (loungeDevId && onSelectLoungeRef.current) {
+              onSelectLoungeRef.current(loungeDevId);
+              return;
+            }
+          }
+        }
+
+        // 4. Floor Studio Fallback
         const proxies = builtRooms.map((r) => r.hitProxy);
         const roomHits = raycaster.intersectObjects(proxies, false);
         if (roomHits.length > 0) {
@@ -334,25 +595,86 @@ export function CyberWorld3D({
     let lastHoverCheck = 0;
     const onPointerMove = (e: PointerEvent) => {
       const now = performance.now();
-      if (now - lastHoverCheck < 45) return;
+      if (now - lastHoverCheck < 50 || !hq) return;
       lastHoverCheck = now;
 
       updatePointer(e);
       raycaster.setFromCamera(pointerNdc, camera);
       if (!gateOpenRef.current) {
         const hits = raycaster.intersectObjects(hq.gateHitTargets, true);
-        renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
-      } else {
-        const wallFrames = builtRooms.flatMap((r) => r.projectFrameTargets);
-        const frameHits = wallFrames.length ? raycaster.intersectObjects(wallFrames, false) : [];
-        if (frameHits.length > 0) {
+        if (hits.length > 0) {
           renderer.domElement.style.cursor = 'pointer';
-          return;
+          emitHoverTarget({
+            kind: 'gate',
+            label: 'Main Lobby Entrance',
+            hint: 'Click doors or scroll to enter studio floors',
+          });
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+          emitHoverTarget(null);
         }
-        const proxies = builtRooms.map((r) => r.hitProxy);
-        const hits = raycaster.intersectObjects(proxies, false);
-        renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+        return;
       }
+
+      const wallFrames = builtRooms.flatMap((r) => r.projectFrameTargets);
+      const frameHits = wallFrames.length ? raycaster.intersectObjects(wallFrames, false) : [];
+      if (frameHits.length > 0) {
+        const projId = frameHits[0].object.userData.projectId as string | undefined;
+        const matchedProj = builtRooms
+          .flatMap((r) => r.profile.projects)
+          .find((p) => p.id === projId);
+        renderer.domElement.style.cursor = 'pointer';
+        emitHoverTarget({
+          kind: 'project',
+          label: matchedProj?.title ?? 'Project Frame',
+          hint: 'Click wall display to open desktop & mobile inspector',
+          projectId: projId,
+        });
+        return;
+      }
+
+      const deskProxies = builtRooms.map((r) => r.deskHitProxy);
+      const deskHits = deskProxies.length ? raycaster.intersectObjects(deskProxies, false) : [];
+      if (deskHits.length > 0) {
+        const devBioId = deskHits[0].object.userData.developerBioId as string | undefined;
+        const matchedDev = builtRooms.find((r) => r.profile.id === devBioId)?.profile;
+        renderer.domElement.style.cursor = 'pointer';
+        emitHoverTarget({
+          kind: 'desk',
+          label: matchedDev ? `${matchedDev.fullName}'s Workstation` : 'Developer Desk',
+          hint: 'Click desk to view engineer profile & skills',
+          developerId: devBioId,
+        });
+        return;
+      }
+
+      const loungeProxies = builtRooms.map((r) => r.loungeHitProxy);
+      const loungeHits = loungeProxies.length ? raycaster.intersectObjects(loungeProxies, false) : [];
+      if (loungeHits.length > 0) {
+        const loungeDevId = loungeHits[0].object.userData.loungeZoneId as string | undefined;
+        renderer.domElement.style.cursor = 'pointer';
+        emitHoverTarget({
+          kind: 'lounge',
+          label: 'Studio Client Lounge',
+          hint: 'Click to frame lounge seating & coffee table',
+          developerId: loungeDevId,
+        });
+        return;
+      }
+
+      const proxies = builtRooms.map((r) => r.hitProxy);
+      const hits = raycaster.intersectObjects(proxies, false);
+      if (hits.length > 0) {
+        renderer.domElement.style.cursor = 'pointer';
+        emitHoverTarget(null);
+      } else {
+        renderer.domElement.style.cursor = 'grab';
+        emitHoverTarget(null);
+      }
+    };
+
+    const onPointerLeave = () => {
+      emitHoverTarget(null);
     };
 
     let lastW = container.clientWidth;
@@ -361,15 +683,12 @@ export function CyberWorld3D({
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(container.clientHeight, 1);
-      // Mobile browsers fire resize on every scroll as the address bar slides in and out.
-      // Re-allocating the WebGL drawing buffer each time causes visible stutter, so ignore
-      // small height-only changes (the canvas is CSS-stretched, so nothing looks different).
       if (w === lastW && Math.abs(h - lastH) < 160) return;
       lastW = w;
       lastH = h;
       applyAspect(w, h);
-      // `false` keeps the canvas CSS size at 100% instead of freezing it to pixel values.
       renderer.setSize(w, h, false);
+      cssRenderer.setSize(w, h);
     };
 
     const onContextLost = (e: Event) => {
@@ -380,17 +699,18 @@ export function CyberWorld3D({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointermove', onPointerMove, { passive: true });
+    renderer.domElement.addEventListener('pointerleave', onPointerLeave, { passive: true });
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     window.addEventListener('resize', onResize);
 
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
-    let currentDoorSlide = gateOpenRef.current ? 5.8 : 0;
+    let currentDoorSlide = gateOpenRef.current ? 5.6 : 0;
     let currentBreachMix = 0;
 
     const cSky = new THREE.Color(0xdbeafe);
-    const cCrimson = new THREE.Color(0xff2a6d);
+    const cAccent = new THREE.Color(0x38bdf8);
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -415,8 +735,6 @@ export function CyberWorld3D({
     function tick() {
       if (disposed) return;
 
-      // On secondary pages (/projects, /team, ...) the scene is only a slow backdrop:
-      // render at ~30fps there to save battery and keep forms and lists responsive.
       if (!isHomeTourRef.current && !isSoftwareGl) {
         const nowMs = performance.now();
         if (nowMs - lastRenderAt < 33) {
@@ -429,11 +747,9 @@ export function CyberWorld3D({
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
 
-      // Portrait phones: pull cameras back a little and frame subjects in the upper half
-      // (the project sheet occupies the lower half), instead of the desktop right-hand panel layout.
       const isPortrait = camera.aspect < 1;
-      const aspectScale = isPortrait ? 1 + (1 - camera.aspect) * 0.5 : 1;
-      const sideShift = isPortrait ? 0 : 0.78;
+      const aspectScale = isPortrait ? 1 + (1 - camera.aspect) * 0.45 : 1;
+      const sideShift = isPortrait ? 0 : 0.72;
 
       island.update(elapsed);
 
@@ -453,69 +769,88 @@ export function CyberWorld3D({
       const isGateOpen = activeTour ? activeTour.gateOpen : true;
       gateOpenRef.current = isGateOpen;
 
-      // Smoothly slide monumental HQ Hall Blast Doors wide open/closed on scroll
-      const targetSlide = isGateOpen ? 5.8 : 0;
-      currentDoorSlide = THREE.MathUtils.damp(currentDoorSlide, targetSlide, 4.6, delta);
-      hq.leftDoor.position.x = -2.9 - currentDoorSlide;
-      hq.rightDoor.position.x = 2.9 + currentDoorSlide;
-      hq.gateLight.intensity = isGateOpen
-        ? 3.4 + smoothScrollProgress * 1.6
-        : 6.2 + Math.sin(elapsed * 2.2) * 0.8 + scrollVelocity * 2.5;
+      if (hq) {
+        const targetSlide = isGateOpen ? 5.6 : 0;
+        currentDoorSlide = THREE.MathUtils.damp(currentDoorSlide, targetSlide, 4.4, delta);
+        hq.leftDoor.position.x = -2.8 - currentDoorSlide;
+        hq.rightDoor.position.x = 2.8 + currentDoorSlide;
+        hq.gateLight.intensity = isGateOpen
+          ? 3.2 + smoothScrollProgress * 1.4
+          : 5.4 + Math.sin(elapsed * 2.0) * 0.6 + scrollVelocity * 2.0;
+      }
 
-      atriumSkyLight.color.copy(cSky).lerp(cCrimson, currentBreachMix);
-      atriumSkyLight.intensity = 6.0 + currentBreachMix * 3.5 + scrollVelocity * 1.6;
-      atriumSkyLight.position.z = -2.0 - smoothScrollProgress * 8.5;
+      atriumSkyLight.color.copy(cSky).lerp(cAccent, currentBreachMix);
+      atriumSkyLight.intensity = 5.5 + currentBreachMix * 2.5 + scrollVelocity * 1.4;
 
-      // Animate every grounded suite's props and lights
-      const activeRoomIdx = activeTour?.phase === 'room' ? activeTour.activeRoomIndex : -1;
+      const activeRoomIdx = activeTour?.phase === 'room' ? activeTour.activeRoomIndex : 0;
+      const hoveredId = hoveredProjectIdRef.current;
+
       for (let i = 0; i < builtRooms.length; i++) {
         const room = builtRooms[i];
-        const isSelected = i === activeRoomIdx;
-
+        const isSelected = activeTour?.phase === 'room' && i === activeRoomIdx;
+        room.roomLight.visible = Math.abs(i - activeRoomIdx) <= 2;
         room.roomLight.intensity = isSelected
-          ? (room.profile.role === 'admin' ? 6.8 : 5.4) + scrollVelocity * 1.1
-          : 2.8 + scrollVelocity * 0.8;
+          ? 5.2 + scrollVelocity * 0.9
+          : 2.6 + scrollVelocity * 0.6;
 
         for (let j = 0; j < room.animatedParts.length; j++) {
-          room.animatedParts[j].rotation.y += delta * (0.65 + j * 0.25 + scrollVelocity * 3.2);
+          room.animatedParts[j].rotation.y = Math.sin(elapsed * 0.8 + i * 1.7) * 0.14;
+        }
+
+        for (let f = 0; f < room.wallFrames.length; f++) {
+          const anchor = room.wallFrames[f];
+          if (anchor.highlightMat) {
+            const isHovered = Boolean(hoveredId && anchor.projectId === hoveredId);
+            const isFocused =
+              isSelected &&
+              activeTour &&
+              activeTour.activeProjectIndex === f &&
+              activeTour.roomProgress >= 0.14;
+            const targetEmissive = isHovered ? 3.2 : isFocused ? 2.2 : 1.35;
+            anchor.highlightMat.emissiveIntensity = THREE.MathUtils.damp(
+              anchor.highlightMat.emissiveIntensity,
+              targetEmissive,
+              9,
+              delta,
+            );
+          }
         }
       }
 
-      // Smooth scroll-coupled camera flights: Drone View -> Gate -> Atrium -> Room -> Wall Frame Zoom
+      const towerHeight = hq?.totalHeight ?? FLOOR_HEIGHT * 2;
+      const preset = cameraPresetRef.current;
+
       if (!userDraggingRef.current) {
         if (!activeTour) {
-          // Serene Atrium backdrop on secondary routes (/projects, /team, /register, /studio, /admin)
-          _targetCamPos.set(Math.sin(elapsed * 0.16) * 2.2, 4.6, 13.5);
-          _targetLookAt.set(0, 1.0, -12.0);
+          _targetCamPos.set(Math.sin(elapsed * 0.15) * 2.8, 5.2, 16.5);
+          _targetLookAt.set(0, 2.2, -3.0);
         } else if (activeTour.phase === 'drone') {
           const approachT = smoothstep01(activeTour.phaseProgress);
           _dronePos.set(
             Math.sin(elapsed * 0.14) * 20,
-            33.5 + Math.cos(elapsed * 0.24) * 1.0,
-            78,
+            24 + towerHeight * 0.42 + Math.cos(elapsed * 0.22) * 0.9,
+            66 + towerHeight * 0.52,
           );
-          _droneLook.set(0, 3.2, -4);
+          _droneLook.set(0, Math.max(towerHeight * 0.36, 3.8), 1);
 
-          _gatePos.set(0, 6.2, 40.5);
-          _gateLook.set(0, 7.6, 20.8);
+          _gatePos.set(0, 5.4, 38.5);
+          _gateLook.set(0, 6.8, 20.5);
 
           _targetCamPos.copy(_dronePos).lerp(_gatePos, approachT);
           _targetLookAt.copy(_droneLook).lerp(_gateLook, approachT);
         } else if (activeTour.phase === 'gate') {
           const gp = activeTour.phaseProgress;
           if (gp < 0.36) {
-            // Pause smoothly in front of Team Terminators / OFFICE signage as the doors slide open
             const openWaitT = smoothstep01(gp / 0.36);
-            _targetCamPos.set(0, 6.2 - openWaitT * 0.9, 40.5 - openWaitT * 5.5);
-            _targetLookAt.set(0, 7.6 - openWaitT * 2.4, 20.8 - openWaitT * 6.0);
+            _targetCamPos.set(0, 5.4 - openWaitT * 0.7, 38.5 - openWaitT * 5.0);
+            _targetLookAt.set(0, 6.8 - openWaitT * 2.2, 20.5 - openWaitT * 6.0);
           } else {
-            // Glide smoothly right through the open gate into the Atrium
             const passT = smoothstep01((gp - 0.36) / 0.64);
-            _gatePos.set(0, 5.3, 35.0);
-            _gateLook.set(0, 5.2, 14.8);
+            _gatePos.set(0, 4.7, 33.5);
+            _gateLook.set(0, 4.6, 14.5);
 
-            _entryPos.set(0, 4.5, 16.5);
-            _entryLook.set(0, 1.6, -8.5);
+            _entryPos.set(0, 3.4, 15.8);
+            _entryLook.set(0, 1.8, -3.0);
 
             _targetCamPos.copy(_gatePos).lerp(_entryPos, passT);
             _targetLookAt.copy(_gateLook).lerp(_entryLook, passT);
@@ -523,16 +858,14 @@ export function CyberWorld3D({
         } else if (activeTour.phase === 'atrium') {
           const atriumT = smoothstep01(activeTour.phaseProgress);
           const firstRoom = builtRooms[0];
-          _entryPos.set(0, 4.5, 16.5);
-          _entryLook.set(0, 1.6, -8.5);
+          _entryPos.set(0, 3.4, 15.8);
+          _entryLook.set(0, 1.8, -3.0);
 
           if (firstRoom) {
-            const rx = firstRoom.anchorGroup.position.x;
+            const ry = firstRoom.anchorGroup.position.y;
             const rz = firstRoom.anchorGroup.position.z;
-            const fwd = firstRoom.worldForward;
-            const baseDist = (firstRoom.profile.role === 'admin' ? 8.2 : 6.8) * aspectScale;
-            _roomThresholdPos.set(rx + fwd.x * baseDist, 2.0, rz + fwd.z * baseDist);
-            _roomThresholdLook.set(rx, 0.75, rz);
+            _roomThresholdPos.set(0, ry + 1.9, rz + 14.2 * aspectScale);
+            _roomThresholdLook.set(0, ry + 0.85, rz - 1.5);
             _targetCamPos.copy(_entryPos).lerp(_roomThresholdPos, atriumT);
             _targetLookAt.copy(_entryLook).lerp(_roomThresholdLook, atriumT);
           } else {
@@ -540,89 +873,112 @@ export function CyberWorld3D({
             _targetLookAt.copy(_entryLook);
           }
         } else {
-          // Sequential Developer Room Tour with Wall Frame Project Zooming
           const focusedRoom = builtRooms[activeTour.activeRoomIndex];
           if (focusedRoom) {
-            const rx = focusedRoom.anchorGroup.position.x;
+            const ry = focusedRoom.anchorGroup.position.y;
             const rz = focusedRoom.anchorGroup.position.z;
-            const fwd = focusedRoom.worldForward;
-            const baseDist = (focusedRoom.profile.role === 'admin' ? 8.0 : 6.6) * aspectScale;
+            const baseDist = 14.2 * aspectScale;
 
-            _roomThresholdPos.set(rx + fwd.x * baseDist, 1.95, rz + fwd.z * baseDist);
-            _roomThresholdLook.set(rx, 0.75, rz);
+            _roomThresholdPos.set(0, ry + 1.95, rz + baseDist);
+            _roomThresholdLook.set(0, ry + 0.85, rz - 1.2);
 
-            const projCount = focusedRoom.profile.projects.length;
-            const rp = activeTour.roomProgress;
-
-            if (projCount === 0) {
-              // Orbit gently across empty themed studio, offset left so side info card stays clear
-              _camRight.set(fwd.z, 0, -fwd.x).normalize();
-              const pan = (rp - 0.5) * 2.2;
-              const emptyShift = isPortrait ? 0 : 0.9;
-              _targetCamPos.copy(_roomThresholdPos).addScaledVector(_camRight, emptyShift + pan * 0.4);
-              _targetLookAt.copy(_roomThresholdLook).addScaledVector(_camRight, emptyShift);
-            } else if (rp < 0.14) {
-              // Glide smoothly into room threshold
-              const arriveT = smoothstep01(rp / 0.14);
-              _entryPos.set(rx + fwd.x * (baseDist + 3.2), 2.75, rz + fwd.z * (baseDist + 3.2));
-              _targetCamPos.copy(_entryPos).lerp(_roomThresholdPos, arriveT);
-              _targetLookAt.copy(_roomThresholdLook);
-            } else if (rp < 0.92) {
-              // Zoom sequentially onto each wall-mounted framed project display
+            if (preset === 'gallery') {
+              _targetCamPos.set(0, ry + 2.05, rz + 13.6 * aspectScale);
+              _targetLookAt.set(0, ry + 0.9, rz - 1.6);
+            } else if (preset === 'desk') {
+              _targetCamPos.set(3.1, ry + 0.75, rz + 5.1 * aspectScale);
+              _targetLookAt.set(5.6, ry - 0.12, rz + 1.75);
+            } else if (preset === 'lounge') {
+              _targetCamPos.set(-3.4, ry + 0.82, rz + 5.5 * aspectScale);
+              _targetLookAt.set(-6.3, ry - 0.18, rz + 2.35);
+            } else if (preset === 'screen') {
               const frameIdx = Math.min(
                 activeTour.activeProjectIndex,
                 Math.max(focusedRoom.wallFrames.length - 1, 0),
               );
               const anchor = focusedRoom.wallFrames[frameIdx];
               if (anchor) {
-                // Shift focus right so the zoomed 3D wall frame lands left-of-center alongside the right Project Details panel
                 _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                const zoomDist = (focusedRoom.profile.role === 'admin' ? 3.25 : 2.62) * aspectScale;
-                const pushPull = (1 - smoothstep01(activeTour.projectProgress / 0.36)) * 1.1;
-
-                _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
-                _frameCamPos
-                  .copy(_frameCamLook)
-                  .addScaledVector(anchor.worldNormal, zoomDist + pushPull);
+                const focusShift = sideShift * 0.6;
+                const zoomDist = (interactiveProjectIdRef.current ? 3.85 : 4.25) * aspectScale;
+                _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, focusShift);
+                _frameCamPos.copy(_frameCamLook).addScaledVector(anchor.worldNormal, zoomDist);
                 _frameCamPos.y = anchor.worldPos.y + 0.12;
-
-                if (activeTour.activeProjectIndex === 0 && activeTour.projectProgress < 0.35) {
-                  const firstZoomT = smoothstep01(activeTour.projectProgress / 0.35);
-                  _targetCamPos.copy(_roomThresholdPos).lerp(_frameCamPos, firstZoomT);
-                  _targetLookAt.copy(_roomThresholdLook).lerp(_frameCamLook, firstZoomT);
-                } else {
-                  _targetCamPos.copy(_frameCamPos);
-                  _targetLookAt.copy(_frameCamLook);
-                }
+                _targetCamPos.copy(_frameCamPos);
+                _targetLookAt.copy(_frameCamLook);
               } else {
                 _targetCamPos.copy(_roomThresholdPos);
                 _targetLookAt.copy(_roomThresholdLook);
               }
             } else {
-              // Pull back cleanly ready to glide to the next developer room
-              const exitT = smoothstep01((rp - 0.92) / 0.08);
-              const lastFrameIdx = Math.min(
-                Math.max(projCount - 1, 0),
-                Math.max(focusedRoom.wallFrames.length - 1, 0),
-              );
-              const anchor = focusedRoom.wallFrames[lastFrameIdx];
-              if (anchor) {
-                _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                const zoomDist = (focusedRoom.profile.role === 'admin' ? 3.25 : 2.62) * aspectScale;
-                _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
-                _frameCamPos.copy(_frameCamLook).addScaledVector(anchor.worldNormal, zoomDist);
-                _frameCamPos.y = anchor.worldPos.y + 0.12;
-                _targetCamPos.copy(_frameCamPos).lerp(_roomThresholdPos, exitT);
-                _targetLookAt.copy(_frameCamLook).lerp(_roomThresholdLook, exitT);
-              } else {
-                _targetCamPos.copy(_roomThresholdPos);
+              // Auto scroll-driven choreography
+              const projCount = focusedRoom.profile.projects.length;
+              const rp = activeTour.roomProgress;
+
+              if (projCount === 0) {
+                const pan = (rp - 0.5) * 3.8;
+                const emptyShift = isPortrait ? 0 : 1.1;
+                _targetCamPos.set(emptyShift + pan * 0.5, ry + 2.0, rz + baseDist);
+                _targetLookAt.set(emptyShift + pan * 0.25, ry + 0.85, rz - 1.2);
+              } else if (rp < 0.14) {
+                const arriveT = smoothstep01(rp / 0.14);
+                _entryPos.set(0, ry + 2.6, rz + baseDist + 3.2);
+                _targetCamPos.copy(_entryPos).lerp(_roomThresholdPos, arriveT);
                 _targetLookAt.copy(_roomThresholdLook);
+              } else if (rp < 0.92) {
+                const frameIdx = Math.min(
+                  activeTour.activeProjectIndex,
+                  Math.max(focusedRoom.wallFrames.length - 1, 0),
+                );
+                const anchor = focusedRoom.wallFrames[frameIdx];
+                if (anchor) {
+                  _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
+                  const zoomDist = 4.55 * aspectScale;
+                  const pushPull = (1 - smoothstep01(activeTour.projectProgress / 0.36)) * 1.3;
+
+                  _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
+                  _frameCamPos
+                    .copy(_frameCamLook)
+                    .addScaledVector(anchor.worldNormal, zoomDist + pushPull);
+                  _frameCamPos.y = anchor.worldPos.y + 0.1;
+
+                  if (activeTour.activeProjectIndex === 0 && activeTour.projectProgress < 0.35) {
+                    const firstZoomT = smoothstep01(activeTour.projectProgress / 0.35);
+                    _targetCamPos.copy(_roomThresholdPos).lerp(_frameCamPos, firstZoomT);
+                    _targetLookAt.copy(_roomThresholdLook).lerp(_frameCamLook, firstZoomT);
+                  } else {
+                    _targetCamPos.copy(_frameCamPos);
+                    _targetLookAt.copy(_frameCamLook);
+                  }
+                } else {
+                  _targetCamPos.copy(_roomThresholdPos);
+                  _targetLookAt.copy(_roomThresholdLook);
+                }
+              } else {
+                const exitT = smoothstep01((rp - 0.92) / 0.08);
+                const lastFrameIdx = Math.min(
+                  Math.max(projCount - 1, 0),
+                  Math.max(focusedRoom.wallFrames.length - 1, 0),
+                );
+                const anchor = focusedRoom.wallFrames[lastFrameIdx];
+                if (anchor) {
+                  _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
+                  const zoomDist = 4.55 * aspectScale;
+                  _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
+                  _frameCamPos.copy(_frameCamLook).addScaledVector(anchor.worldNormal, zoomDist);
+                  _frameCamPos.y = anchor.worldPos.y + 0.1;
+                  _targetCamPos.copy(_frameCamPos).lerp(_roomThresholdPos, exitT);
+                  _targetLookAt.copy(_frameCamLook).lerp(_roomThresholdLook, exitT);
+                } else {
+                  _targetCamPos.copy(_roomThresholdPos);
+                  _targetLookAt.copy(_roomThresholdLook);
+                }
               }
             }
           }
         }
 
-        const camRate = 4.2;
+        const camRate = preset !== 'auto' ? 5.2 : 4.2;
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetCamPos.x, camRate, delta);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetCamPos.y, camRate, delta);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, _targetCamPos.z, camRate, delta);
@@ -632,7 +988,6 @@ export function CyberWorld3D({
         controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, 4.8, delta);
       }
 
-      // Slide the rendered view up in portrait room views so the subject clears the bottom sheet.
       const wantOffset = isPortrait && activeTour?.phase === 'room' ? 0.2 : 0;
       viewOffsetFrac = THREE.MathUtils.damp(viewOffsetFrac, wantOffset, 5, delta);
       if (Math.abs(viewOffsetFrac) > 0.002) {
@@ -646,6 +1001,56 @@ export function CyberWorld3D({
       controls.update();
       renderer.render(scene, camera);
 
+      // Sync & render live CSS3D web app previews strictly inside active room walls
+      const canShowCssWalls =
+        isHomeTourRef.current &&
+        isGateOpen &&
+        currentDoorSlide > 3.6 &&
+        activeTour?.phase === 'room' &&
+        !breachRef.current;
+
+      if (canShowCssWalls && activeTour) {
+        mountWallOverlaysForRoom(activeTour.activeRoomIndex);
+        cssRenderer.domElement.style.display = 'block';
+
+        const displayMode = wallDisplayModeRef.current;
+        const interactiveId = interactiveProjectIdRef.current;
+
+        for (let i = 0; i < activeWallOverlays.length; i++) {
+          const ov = activeWallOverlays[i];
+          _toCam.copy(camera.position).sub(ov.anchor.screenWorldPos);
+          const dist = _toCam.length();
+          const facingFront = _toCam.dot(ov.anchor.worldNormal) > 0.25;
+          ov.cssObj.visible = facingFront && dist < 24;
+
+          if (ov.iframe && ov.lastMode !== displayMode) {
+            ov.iframe.style.display = displayMode === 'live' ? 'block' : 'none';
+            ov.lastMode = displayMode;
+          }
+
+          const isInteractive = Boolean(
+            interactiveId &&
+              displayMode === 'live' &&
+              ov.anchor.projectId === interactiveId &&
+              ov.cssObj.visible,
+          );
+          if (ov.lastInteractive !== isInteractive) {
+            ov.wrapper.style.pointerEvents = isInteractive ? 'auto' : 'none';
+            if (ov.iframe) {
+              ov.iframe.style.pointerEvents = isInteractive ? 'auto' : 'none';
+            }
+            ov.lastInteractive = isInteractive;
+          }
+        }
+
+        cssRenderer.render(cssScene, camera);
+      } else if (cssRenderer.domElement.style.display !== 'none') {
+        cssRenderer.domElement.style.display = 'none';
+        for (let i = 0; i < activeWallOverlays.length; i++) {
+          activeWallOverlays[i].cssObj.visible = false;
+        }
+      }
+
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
     }
@@ -656,16 +1061,18 @@ export function CyberWorld3D({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      clearWallOverlays();
       controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', updateScrollMetrics);
 
       island.disposableTextures.forEach((t) => t.dispose());
-      hq.disposableTextures.forEach((t) => t.dispose());
+      if (hq) hq.disposableTextures.forEach((t) => t.dispose());
       builtRooms.forEach((r) => r.disposableTextures.forEach((t) => t.dispose()));
 
       scene.traverse((obj) => {
@@ -678,6 +1085,9 @@ export function CyberWorld3D({
       });
       envTexture.dispose();
       renderer.dispose();
+      if (cssRenderer.domElement.parentNode === container) {
+        container.removeChild(cssRenderer.domElement);
+      }
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
@@ -689,7 +1099,7 @@ export function CyberWorld3D({
       <div className="fixed inset-0 z-0 bg-[#0B1120]">
         <img
           src="/src/assets/images/hero_cyber_core_1797172739162.jpg"
-          alt="Team Terminators Office HQ"
+          alt="Team Terminators Engineering Building"
           referrerPolicy="no-referrer"
           className="h-full w-full object-cover opacity-40"
         />

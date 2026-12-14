@@ -9,8 +9,9 @@ import {
   Eye,
   Globe,
   Image as ImageIcon,
+  PanelRightClose,
+  User,
 } from 'lucide-react';
-import { TypewriterText } from './TypewriterText';
 import { displayAuthorName } from '../lib/displayAuthor';
 import { getRoomPath, getRoomProjectPath } from '../lib/roomRoutes';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
@@ -25,6 +26,16 @@ interface RoomProjectSidePanelProps {
   onPrevRoom: () => void;
   onNextRoom: () => void;
   onBreachSelect: (project: PortfolioProject) => void;
+  onOpenDeveloperBio?: (developer: DeveloperRoomProfile) => void;
+  onCloseDesktop?: () => void;
+}
+
+function getDisplayDomain(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '');
+  } catch {
+    return url.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  }
 }
 
 export function RoomProjectSidePanel({
@@ -36,10 +47,12 @@ export function RoomProjectSidePanel({
   onPrevRoom,
   onNextRoom,
   onBreachSelect,
+  onOpenDeveloperBio,
+  onCloseDesktop,
 }: RoomProjectSidePanelProps) {
   const [previewMode, setPreviewMode] = useState<'live' | 'screenshot'>('live');
   const [imgFailed, setImgFailed] = useState(false);
-  // Phones get a bottom sheet that can be tucked away so the 3D room stays visible.
+  const [descExpanded, setDescExpanded] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
   const projects = developer.projects;
@@ -47,56 +60,80 @@ export function RoomProjectSidePanel({
   const firstShot = project?.screenshots[0] ?? '';
 
   useEffect(() => {
-    // Embedding a live third-party site is heavy on phones; start with the screenshot there.
     const isPhone = window.matchMedia('(max-width: 767px)').matches;
     setPreviewMode(isPhone && firstShot ? 'screenshot' : 'live');
     setImgFailed(false);
+    setDescExpanded(false);
   }, [project?.id, firstShot]);
 
-  const roomHeading = developer.role === 'admin' ? developer.roomLabel : developer.fullName;
+  const roomHeading = developer.fullName;
   const hasPrevRoom = roomIndex > 0;
   const hasNextRoom = roomIndex < totalRooms - 1;
+  const isLongDescription = Boolean(project && project.description.length > 155);
 
   return (
     <aside
-      aria-label={`${roomHeading} project details`}
-      className={`pointer-events-auto fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-[#314468] bg-[#151E31]/95 p-4 shadow-2xl backdrop-blur-md md:inset-x-auto md:right-6 md:top-[calc(var(--nav-h)+4rem)] md:bottom-6 md:max-h-none md:w-[min(390px,calc(100vw-3rem))] md:justify-between md:p-5 ${
-        collapsed ? 'max-h-[30svh]' : 'max-h-[54svh]'
+      aria-label={`${roomHeading} floor details`}
+      className={`glass-studio-card pointer-events-auto fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex flex-col overflow-hidden rounded-2xl md:inset-x-auto md:right-6 md:top-[calc(var(--nav-h)+4rem)] md:bottom-20 md:max-h-none md:w-[min(392px,calc(100vw-3rem))] ${
+        collapsed ? 'max-h-[30svh]' : 'max-h-[58svh]'
       }`}
     >
-      <div>
-        {/* Room Header + Prev / Next Room Switch */}
-        <div
-          className={`flex items-center justify-between gap-2 border-[#263552] ${
-            collapsed ? 'md:border-b md:pb-3.5' : 'border-b pb-3.5'
-          }`}
-        >
+      {/* Luminous Translucent Accent Line */}
+      <div
+        className="h-[2px] w-full shrink-0 opacity-90"
+        style={{
+          background: `linear-gradient(90deg, ${developer.accentHex}, #818CF8 55%, transparent)`,
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Translucent Header */}
+      <div
+        className={`shrink-0 bg-white/[0.02] px-4 pt-3.5 pb-3 md:px-5 ${
+          collapsed ? 'md:border-b md:border-white/[0.08]' : 'border-b border-white/[0.08]'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2.5">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 font-mono text-[11px] text-[#94A3B8]">
+            <div className="flex items-center gap-2 font-mono text-[10.5px] text-[#94A3B8]">
               <span
-                className="h-2 w-2 shrink-0 rounded-sm"
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: developer.accentHex }}
                 aria-hidden="true"
               />
-              <span style={{ color: developer.accentHex }}>
-                Room 0{roomIndex + 1} / 0{totalRooms}
+              <span className="font-semibold text-[#7DD3FC]">
+                Floor {String(roomIndex + 1).padStart(2, '0')} / {String(totalRooms).padStart(2, '0')}
               </span>
+              {onOpenDeveloperBio && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenDeveloperBio(developer)}
+                    className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-[#E2E8F0] transition-colors hover:text-[#38BDF8]"
+                  >
+                    <User className="h-3 w-3 text-[#38BDF8]" />
+                    <span>Profile</span>
+                  </button>
+                </>
+              )}
             </div>
-            <h2 className="font-display mt-0.5 truncate text-lg font-bold text-[#F8FAFC]">
+
+            <h2 className="font-display mt-0.5 truncate text-lg font-bold tracking-tight text-white">
               {roomHeading}
             </h2>
-            <p className="truncate font-mono text-[10px] text-[#64748B]">
-              {project ? getRoomProjectPath(developer, project) : getRoomPath(developer)}
+            <p className="truncate font-mono text-[10px] text-[#94A3B8]">
+              {developer.specialty} · {project ? getRoomProjectPath(developer, project) : getRoomPath(developer)}
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => setCollapsed((prev) => !prev)}
               aria-label={collapsed ? 'Show project details' : 'Hide project details'}
               aria-expanded={!collapsed}
-              className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#00F0FF] md:hidden"
+              className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8] md:hidden"
             >
               {collapsed ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </button>
@@ -104,8 +141,8 @@ export function RoomProjectSidePanel({
               <button
                 type="button"
                 onClick={onPrevRoom}
-                aria-label="Previous developer room"
-                className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#00F0FF]"
+                aria-label="Previous developer floor"
+                className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -114,141 +151,185 @@ export function RoomProjectSidePanel({
               <button
                 type="button"
                 onClick={onNextRoom}
-                className="cyber-btn-secondary inline-flex items-center gap-1 whitespace-nowrap px-3 py-1.5 text-[11px] font-semibold"
+                aria-label="Next developer floor"
+                className="cyber-btn-secondary inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold"
               >
-                Next Room
+                Next
                 <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {onCloseDesktop && (
+              <button
+                type="button"
+                onClick={onCloseDesktop}
+                aria-label="Minimize side panel"
+                title="Minimize side panel to view full 3D room"
+                className="cyber-icon-btn hidden h-8 w-8 items-center justify-center text-[#94A3B8] hover:text-[#38BDF8] md:inline-flex"
+              >
+                <PanelRightClose className="h-4 w-4" />
               </button>
             )}
           </div>
         </div>
+      </div>
 
+      {/* Scrollable Glass Dossier Body */}
+      <div
+        className={`min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-3.5 md:px-5 ${
+          collapsed ? 'max-md:hidden' : ''
+        }`}
+      >
         {project ? (
-          <div className={`mt-4 ${collapsed ? 'max-md:hidden' : ''}`}>
-            {/* Project Meta + Index Switcher */}
-            <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8]">
-              <div className="truncate">
-                <span className="font-mono text-[#00F0FF]">{project.category}</span>
-                <span className="mx-1.5" aria-hidden="true">
-                  ·
-                </span>
-                <span>{displayAuthorName(project.authorName)}</span>
-              </div>
-              {projects.length > 1 && (
-                <span className="font-mono text-[11px] text-[#CBD5E1] shrink-0">
-                  0{activeProjectIndex + 1} / 0{projects.length}
-                </span>
-              )}
-            </div>
-
-            <h3 className="font-display mt-1.5 text-xl font-bold tracking-tight text-[#F8FAFC]">
-              <TypewriterText key={`t-${project.id}`} text={project.title} speedMs={18} />
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-[#CBD5E1]">
-              <TypewriterText
-                key={`g-${project.id}`}
-                text={project.tagline}
-                speedMs={11}
-                delayMs={120}
-                sound={false}
-              />
-            </p>
-
-            {/* Live Preview Viewport Inside Side Details Panel */}
-            <div className="relative mt-3.5 aspect-[16/8] w-full overflow-hidden rounded-xl border border-[#2A3B5E] bg-[#0F172A] md:aspect-[16/9]">
-              {previewMode === 'live' ? (
-                <iframe
-                  src={project.liveUrl}
-                  title={`Live preview of ${project.title}`}
-                  loading="lazy"
-                  sandbox="allow-scripts allow-same-origin"
-                  className="pointer-events-none h-[200%] w-[200%] origin-top-left scale-50 border-0 bg-[#0F172A]"
-                />
-              ) : project.screenshots[0] && !imgFailed ? (
-                <img
-                  src={project.screenshots[0]}
-                  alt={`${project.title} screenshot`}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-xs text-[#94A3B8]">
-                  Preview unavailable
+          <>
+            <div>
+              <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8]">
+                <div className="min-w-0 truncate">
+                  <span className="font-mono text-[#38BDF8]">{project.category}</span>
+                  <span className="mx-1.5" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="text-[#CBD5E1]">{displayAuthorName(project.authorName)}</span>
                 </div>
-              )}
 
-              <div className="absolute top-2 right-2 flex items-center gap-1 rounded-lg border border-[#314468] bg-[#151E31]/95 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode('live')}
-                  aria-label="Show live app preview"
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold ${
-                    previewMode === 'live'
-                      ? 'bg-[#00F0FF] text-[#0B1120]'
-                      : 'text-[#CBD5E1] hover:text-white'
-                  }`}
-                >
-                  <Globe className="h-3 w-3" />
-                  Live
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode('screenshot')}
-                  aria-label="Show screenshot preview"
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold ${
-                    previewMode === 'screenshot'
-                      ? 'bg-[#00F0FF] text-[#0B1120]'
-                      : 'text-[#CBD5E1] hover:text-white'
-                  }`}
-                >
-                  <ImageIcon className="h-3 w-3" />
-                  Shot
-                </button>
+                {projects.length > 1 && (
+                  <div className="flex shrink-0 items-center gap-1" role="tablist" aria-label="Floor projects">
+                    {projects.map((p, idx) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={idx === activeProjectIndex}
+                        onClick={() => onSelectProjectIndex(idx)}
+                        className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                          idx === activeProjectIndex
+                            ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
+                            : 'border border-white/[0.12] bg-white/[0.04] text-[#94A3B8] hover:text-white'
+                        }`}
+                      >
+                        0{idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <h3 className="font-display mt-1 text-xl font-bold tracking-tight text-white">
+                {project.title}
+              </h3>
+              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#CBD5E1]">
+                {project.tagline}
+              </p>
+            </div>
+
+            {/* Translucent Frosted Viewport Frame */}
+            <div className="overflow-hidden rounded-xl border border-white/[0.12] bg-[#060B16]/65 shadow-inner">
+              <div className="flex h-8 items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-2.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34D399]" aria-hidden="true" />
+                  <span className="truncate font-mono text-[10px] text-[#CBD5E1]">
+                    {getDisplayDomain(project.liveUrl)}
+                  </span>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/[0.1] bg-[#050914]/70 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('live')}
+                    aria-label="Show live app preview"
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                      previewMode === 'live'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
+                        : 'text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    <Globe className="h-2.5 w-2.5" />
+                    Live
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('screenshot')}
+                    aria-label="Show thumbnail photo"
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                      previewMode === 'screenshot'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
+                        : 'text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    <ImageIcon className="h-2.5 w-2.5" />
+                    Photo
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#060B16]">
+                {previewMode === 'live' ? (
+                  <iframe
+                    src={project.liveUrl}
+                    title={`Live preview of ${project.title}`}
+                    loading="lazy"
+                    sandbox="allow-scripts allow-same-origin"
+                    className="pointer-events-none h-[200%] w-[200%] max-w-none origin-top-left scale-50 border-0 bg-[#060B16]"
+                  />
+                ) : firstShot && !imgFailed ? (
+                  <img
+                    src={firstShot}
+                    alt={`${project.title} preview thumbnail`}
+                    referrerPolicy="no-referrer"
+                    onError={() => setImgFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[#080E1C]/80 px-4 text-center">
+                    <ImageIcon className="h-5 w-5 text-[#64748B]" />
+                    <span className="text-xs text-[#94A3B8]">No thumbnail uploaded</span>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Project Description & Key Points */}
-            <p className="mt-3.5 line-clamp-3 text-xs leading-relaxed text-[#CBD5E1] md:line-clamp-none">
-              <TypewriterText
-                key={`d-${project.id}`}
-                text={project.description}
-                speedMs={7}
-                delayMs={200}
-                sound={false}
-              />
-            </p>
+            {/* Translucent Overview & Capabilities Block */}
+            <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+              <p
+                className={`text-xs leading-relaxed text-[#CBD5E1] ${
+                  descExpanded ? '' : 'line-clamp-3'
+                }`}
+              >
+                {project.description}
+              </p>
+              {isLongDescription && (
+                <button
+                  type="button"
+                  onClick={() => setDescExpanded((prev) => !prev)}
+                  className="mt-1 font-mono text-[11px] font-medium text-[#38BDF8] hover:text-[#7DD3FC] hover:underline"
+                >
+                  {descExpanded ? 'Show less' : 'Read more'}
+                </button>
+              )}
 
-            {project.bulletPoints.length > 0 && (
-              <ul className="mt-3 space-y-1.5 text-xs text-[#E2E8F0] max-md:hidden">
-                {project.bulletPoints.slice(0, 3).map((point, idx) => (
-                  <li key={`${project.id}-bp-${idx}`} className="flex items-start gap-2">
-                    <span
-                      className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-sm bg-[#00F0FF]"
-                      aria-hidden="true"
-                    />
-                    <TypewriterText
-                      text={point}
-                      speedMs={10}
-                      delayMs={320 + idx * 140}
-                      sound={false}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
+              {project.bulletPoints.length > 0 && (
+                <ul className="mt-2.5 space-y-1.5 border-t border-white/[0.08] pt-2.5 text-xs text-[#E2E8F0] max-md:hidden">
+                  {project.bulletPoints.slice(0, 3).map((point, idx) => (
+                    <li key={`${project.id}-bp-${idx}`} className="flex items-start gap-2">
+                      <span
+                        className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#38BDF8]"
+                        aria-hidden="true"
+                      />
+                      <span className="line-clamp-2 leading-snug text-[#CBD5E1]">{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
 
             {project.techStack.length > 0 && (
-              <p className="mt-3 truncate font-mono text-[11px] text-[#00F0FF]">
-                {project.techStack.slice(0, 4).join(' · ')}
+              <p className="truncate font-mono text-[11px] text-[#7DD3FC]">
+                {project.techStack.slice(0, 5).join(' · ')}
               </p>
             )}
-          </div>
+          </>
         ) : (
-          <div className={`mt-5 border-t border-[#263552] pt-4 ${collapsed ? 'max-md:hidden' : ''}`}>
-            <p className="font-mono text-xs text-[#00F0FF]">
-              <TypewriterText key={`sp-${developer.id}`} text={developer.specialty} speedMs={16} />
-            </p>
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+            <p className="font-mono text-xs text-[#38BDF8]">{developer.specialty}</p>
             <p className="mt-2 text-xs leading-relaxed text-[#CBD5E1]">
               No projects have been posted in this developer&apos;s room yet.
             </p>
@@ -256,28 +337,13 @@ export function RoomProjectSidePanel({
         )}
       </div>
 
-      {/* Bottom Controls: Actions & Project Step Buttons */}
-      <div className={`mt-4 border-t border-[#263552] pt-3.5 ${collapsed ? 'max-md:hidden' : ''}`}>
-        {projects.length > 1 && (
-          <div className="mb-3 flex items-center gap-1.5">
-            {projects.map((p, idx) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => onSelectProjectIndex(idx)}
-                className={`flex-1 rounded-lg border py-1 font-mono text-[11px] font-semibold transition-colors ${
-                  idx === activeProjectIndex
-                    ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-[#00F0FF]'
-                    : 'border-[#2A3B5E] bg-[#0F172A] text-[#94A3B8] hover:text-white'
-                }`}
-              >
-                0{idx + 1}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {project && (
+      {/* Translucent Footer Actions */}
+      {project && (
+        <div
+          className={`shrink-0 border-t border-white/[0.08] bg-[#060B17]/45 px-4 py-3 md:px-5 ${
+            collapsed ? 'max-md:hidden' : ''
+          }`}
+        >
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -285,11 +351,11 @@ export function RoomProjectSidePanel({
               className="cyber-btn-primary inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-bold"
             >
               <Eye className="h-3.5 w-3.5" />
-              Inspect Project
+              Inspect Responsive
             </button>
             <Link
               to={`/projects/${project.id}`}
-              className="cyber-btn-secondary inline-flex items-center whitespace-nowrap px-3 py-2 text-xs font-semibold"
+              className="cyber-btn-secondary inline-flex items-center whitespace-nowrap px-3.5 py-2 text-xs font-semibold"
             >
               Details
             </Link>
@@ -298,14 +364,14 @@ export function RoomProjectSidePanel({
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`Open ${project.title} live site`}
-              className="cyber-btn-secondary inline-flex items-center gap-1 whitespace-nowrap px-3 py-2 text-xs font-semibold"
+              title="Open live app"
+              className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
             >
-              Live
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              <ArrowUpRight className="h-4 w-4" />
             </a>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </aside>
   );
 }

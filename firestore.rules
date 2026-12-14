@@ -60,6 +60,25 @@ service cloud.firestore {
         (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 300));
     }
 
+    function isValidScreenshotItem(val) {
+      return val is string && val.size() > 0 && (
+        (val.size() <= 500 && val.matches('^https?://.+')) ||
+        (val.size() <= 500 && val.matches('^/src/assets/images/.+')) ||
+        (val.size() <= 160000 && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    function isValidScreenshotList(listVal) {
+      return listVal is list &&
+        listVal.size() <= 6 &&
+        (listVal.size() < 1 || isValidScreenshotItem(listVal[0])) &&
+        (listVal.size() < 2 || isValidScreenshotItem(listVal[1])) &&
+        (listVal.size() < 3 || isValidScreenshotItem(listVal[2])) &&
+        (listVal.size() < 4 || isValidScreenshotItem(listVal[3])) &&
+        (listVal.size() < 5 || isValidScreenshotItem(listVal[4])) &&
+        (listVal.size() < 6 || isValidScreenshotItem(listVal[5]));
+    }
+
     function isValidProject(data) {
       return data.keys().hasAll([
           'title', 'tagline', 'description', 'category', 'liveUrl',
@@ -77,7 +96,7 @@ service cloud.firestore {
         data.category in ['Web Application', '3D & Spatial', 'AI & Automation', 'Cybersecurity', 'Developer Tools'] &&
         data.liveUrl is string && data.liveUrl.size() >= 8 && data.liveUrl.size() <= 500 &&
         data.liveUrl.matches('^https?://.+') &&
-        isValidStringList(data.screenshots, 6) &&
+        isValidScreenshotList(data.screenshots) &&
         isValidStringList(data.bulletPoints, 8) &&
         isValidStringList(data.techStack, 8) &&
         isValidId(data.authorUid) &&
@@ -139,6 +158,35 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidProfile(data) {
+      return data.keys().hasAll([
+          'fullName', 'codename', 'specialty', 'role', 'tagline', 'bio',
+          'skills', 'location', 'photoURL', 'github', 'linkedin', 'website',
+          'accent', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'codename', 'specialty', 'role', 'tagline', 'bio',
+          'skills', 'location', 'photoURL', 'github', 'linkedin', 'website',
+          'accent', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.codename is string && data.codename.size() >= 2 && data.codename.size() <= 60 &&
+        data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 80 &&
+        data.role in ['member', 'admin'] &&
+        data.tagline is string && data.tagline.size() <= 200 &&
+        data.bio is string && data.bio.size() <= 1500 &&
+        isValidStringList(data.skills, 12) &&
+        data.location is string && data.location.size() <= 80 &&
+        data.photoURL is string && data.photoURL.size() <= 150000 &&
+        data.github is string && data.github.size() <= 300 &&
+        data.linkedin is string && data.linkedin.size() <= 300 &&
+        data.website is string && data.website.size() <= 300 &&
+        data.accent is string && data.accent.matches('^#[0-9a-fA-F]{6}$') &&
+        data.status in ['active', 'revoked'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Public Portfolio Projects ---
     match /projects/{projectId} {
       allow get: if isValidId(projectId);
@@ -173,6 +221,45 @@ service cloud.firestore {
       allow delete: if isValidId(projectId) &&
         isVerified() &&
         (isAdmin() || (isTeamMember() && existing().authorUid == request.auth.uid));
+    }
+
+    // --- Public Non-PII Developer Profiles ---
+    match /profiles/{profileId} {
+      allow get: if isValidId(profileId);
+      allow list: if true;
+
+      allow create: if isValidId(profileId) &&
+        isVerified() &&
+        isValidProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isTeamMember() &&
+            profileId == request.auth.uid &&
+            incoming().role == 'member' &&
+            incoming().status == 'active'
+          )
+        );
+
+      allow update: if isValidId(profileId) &&
+        isVerified() &&
+        isValidProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isTeamMember() &&
+            profileId == request.auth.uid &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'codename', 'specialty', 'tagline', 'bio',
+              'skills', 'location', 'photoURL', 'github', 'linkedin',
+              'website', 'accent', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(profileId) && isAdmin();
     }
 
     // --- Member Registration Requests (PII Isolated) ---
@@ -247,3 +334,4 @@ service cloud.firestore {
     }
   }
 }
+

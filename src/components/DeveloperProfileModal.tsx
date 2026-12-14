@@ -1,0 +1,241 @@
+import { useEffect, useRef } from 'react';
+import { ArrowUpRight, ExternalLink, Github, Globe, Linkedin, MapPin, X } from 'lucide-react';
+import type { DeveloperRoomProfile } from '../three/developerRooms';
+import type { PortfolioProject } from '../types';
+
+interface DeveloperProfileModalProps {
+  developer: DeveloperRoomProfile | null;
+  onClose: () => void;
+  onVisitFloor?: (developerId: string) => void;
+  onInspectProject?: (project: PortfolioProject) => void;
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+}
+
+export function DeveloperProfileModal({
+  developer,
+  onClose,
+  onVisitFloor,
+  onInspectProject,
+}: DeveloperProfileModalProps) {
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!developer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    closeBtnRef.current?.focus();
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      previouslyFocused?.focus?.();
+    };
+  }, [developer, onClose]);
+
+  if (!developer) return null;
+
+  const skills = developer.skills?.length
+    ? developer.skills
+    : [developer.specialty];
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${developer.fullName} profile`}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060913]/85 p-4 backdrop-blur-sm sm:p-6"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#2C3E61] bg-[#10182B] shadow-2xl">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-[#22314F] px-6 py-5">
+          <div className="flex items-center gap-4">
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#2C3E61] bg-[#0B1220]">
+              {developer.photoURL ? (
+                <img
+                  src={developer.photoURL}
+                  alt={developer.fullName}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center font-display text-lg font-bold text-[#00F0FF]">
+                  {getInitials(developer.fullName)}
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
+                <span className="font-mono font-semibold text-[#00F0FF]">
+                  Floor {String(developer.floorNumber).padStart(2, '0')}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{developer.specialty}</span>
+              </div>
+              <h2 className="font-display mt-0.5 truncate text-xl font-bold text-[#F8FAFC] sm:text-2xl">
+                {developer.fullName}
+              </h2>
+              {developer.location && (
+                <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#94A3B8]">
+                  <MapPin className="h-3 w-3 text-[#00F0FF]" />
+                  {developer.location}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <button
+            ref={closeBtnRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close developer profile"
+            className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+          {developer.tagline && (
+            <p className="text-sm font-medium leading-relaxed text-[#E2E8F0]">
+              {developer.tagline}
+            </p>
+          )}
+
+          {developer.bio && (
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+                About
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#CBD5E1]">{developer.bio}</p>
+            </div>
+          )}
+
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+              Core Engineering Skills
+            </h3>
+            <p className="mt-2 font-mono text-xs leading-relaxed text-[#00F0FF]">
+              {skills.join(' · ')}
+            </p>
+          </div>
+
+          {(developer.github || developer.linkedin || developer.website) && (
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              {developer.github && (
+                <a
+                  href={developer.github}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                >
+                  <Github className="h-3.5 w-3.5 text-[#00F0FF]" />
+                  GitHub
+                  <ExternalLink className="h-3 w-3 opacity-70" />
+                </a>
+              )}
+              {developer.linkedin && (
+                <a
+                  href={developer.linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                >
+                  <Linkedin className="h-3.5 w-3.5 text-[#00F0FF]" />
+                  LinkedIn
+                  <ExternalLink className="h-3 w-3 opacity-70" />
+                </a>
+              )}
+              {developer.website && (
+                <a
+                  href={developer.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                >
+                  <Globe className="h-3.5 w-3.5 text-[#00F0FF]" />
+                  Website
+                  <ExternalLink className="h-3 w-3 opacity-70" />
+                </a>
+              )}
+            </div>
+          )}
+
+          {/* Published Projects on This Floor */}
+          <div className="border-t border-[#22314F] pt-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+                Projects by {developer.fullName} ({developer.projects.length})
+              </h3>
+              {onVisitFloor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onVisitFloor(developer.id);
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#00F0FF] hover:underline"
+                >
+                  Go to Floor {String(developer.floorNumber).padStart(2, '0')}
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {developer.projects.length === 0 ? (
+              <p className="mt-3 rounded-xl border border-[#22314F] bg-[#0B1220] p-4 text-xs text-[#94A3B8]">
+                No public projects published on this floor yet.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                {developer.projects.map((proj) => (
+                  <div
+                    key={proj.id}
+                    className="flex items-center justify-between gap-4 rounded-xl border border-[#243554] bg-[#0D1526] p-3.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm font-semibold text-[#F8FAFC]">
+                        {proj.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-[#94A3B8]">
+                        {proj.category} · {proj.tagline}
+                      </p>
+                    </div>
+                    {onInspectProject && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onInspectProject(proj);
+                        }}
+                        className="cyber-btn-primary shrink-0 px-3 py-1.5 text-xs font-bold"
+                      >
+                        Inspect
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
