@@ -32,10 +32,10 @@ export function TopRightRoomSelector({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('pointerdown', onDocClick);
     window.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('pointerdown', onDocClick);
       window.removeEventListener('keydown', onKey);
     };
   }, [open]);
@@ -46,17 +46,17 @@ export function TopRightRoomSelector({
   return (
     <div
       ref={containerRef}
-      className="pointer-events-auto fixed top-[82px] right-6 z-30"
+      className="pointer-events-auto fixed right-4 top-[calc(var(--nav-h)+0.75rem)] z-30 flex max-w-[calc(100vw-2rem)] flex-col items-end sm:right-6"
     >
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-[#314468] bg-[#151E31]/95 px-3.5 py-2 text-xs font-semibold text-[#F8FAFC] shadow-xl backdrop-blur-md transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
+        className="inline-flex min-h-10 max-w-full items-center gap-2 whitespace-nowrap rounded-xl border border-[#314468] bg-[#151E31]/95 px-3.5 py-2 text-xs font-semibold text-[#F8FAFC] shadow-xl backdrop-blur-md transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
       >
-        <DoorOpen className="h-3.5 w-3.5 text-[#00F0FF]" />
-        <span className="max-w-[160px] truncate">{triggerLabel}</span>
+        <DoorOpen className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
+        <span className="max-w-[140px] truncate sm:max-w-[160px]">{triggerLabel}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 text-[#94A3B8] transition-transform duration-150 ${
             open ? 'rotate-180' : ''
@@ -68,7 +68,7 @@ export function TopRightRoomSelector({
         <div
           role="listbox"
           aria-label="Select developer room"
-          className="mt-2 w-64 overflow-hidden rounded-xl border border-[#314468] bg-[#151E31]/95 p-1.5 shadow-2xl backdrop-blur-md"
+          className="mt-2 w-[min(16rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[#314468] bg-[#151E31]/95 p-1.5 shadow-2xl backdrop-blur-md"
         >
           <button
             type="button"
@@ -89,7 +89,7 @@ export function TopRightRoomSelector({
 
           <div className="my-1.5 border-t border-[#263552]" />
 
-          <div className="max-h-64 space-y-0.5 overflow-y-auto">
+          <div className="max-h-[min(16rem,40svh)] space-y-0.5 overflow-y-auto overscroll-contain">
             {developers.map((dev, idx) => {
               const selected = activePhase === 'room' && idx === activeRoomIndex;
               return (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DoorOpen, ExternalLink, Globe, Image as ImageIcon, X } from 'lucide-react';
 import { displayAuthorName } from '../lib/displayAuthor';
@@ -25,13 +25,29 @@ export function ProjectInspectorModal({
     setActiveShot(0);
   }, [project?.id]);
 
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!project) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+
+    // Lock page scroll while open: otherwise scrolling inside the modal also scrolls the
+    // 3D tour behind it, and the world ends up in a different room when the modal closes.
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    // Move focus into the dialog and give it back afterwards (keyboard + screen-reader users).
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    closeBtnRef.current?.focus();
+
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      previouslyFocused?.focus?.();
+    };
   }, [project, onClose]);
 
   if (!project) return null;
@@ -94,6 +110,7 @@ export function ProjectInspectorModal({
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
             <button
+              ref={closeBtnRef}
               type="button"
               onClick={onClose}
               aria-label="Close project inspector"

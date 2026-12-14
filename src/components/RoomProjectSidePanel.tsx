@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, ChevronLeft, ChevronRight, Eye, Globe, Image as ImageIcon } from 'lucide-react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Eye,
+  Globe,
+  Image as ImageIcon,
+} from 'lucide-react';
 import { TypewriterText } from './TypewriterText';
 import { displayAuthorName } from '../lib/displayAuthor';
 import { getRoomPath, getRoomProjectPath } from '../lib/roomRoutes';
@@ -30,14 +39,19 @@ export function RoomProjectSidePanel({
 }: RoomProjectSidePanelProps) {
   const [previewMode, setPreviewMode] = useState<'live' | 'screenshot'>('live');
   const [imgFailed, setImgFailed] = useState(false);
+  // Phones get a bottom sheet that can be tucked away so the 3D room stays visible.
+  const [collapsed, setCollapsed] = useState(false);
 
   const projects = developer.projects;
   const project = projects[activeProjectIndex] ?? projects[0] ?? null;
+  const firstShot = project?.screenshots[0] ?? '';
 
   useEffect(() => {
-    setPreviewMode('live');
+    // Embedding a live third-party site is heavy on phones; start with the screenshot there.
+    const isPhone = window.matchMedia('(max-width: 767px)').matches;
+    setPreviewMode(isPhone && firstShot ? 'screenshot' : 'live');
     setImgFailed(false);
-  }, [project?.id]);
+  }, [project?.id, firstShot]);
 
   const roomHeading = developer.role === 'admin' ? developer.roomLabel : developer.fullName;
   const hasPrevRoom = roomIndex > 0;
@@ -46,11 +60,17 @@ export function RoomProjectSidePanel({
   return (
     <aside
       aria-label={`${roomHeading} project details`}
-      className="pointer-events-auto fixed right-6 top-[134px] bottom-6 z-20 flex w-[min(390px,calc(100vw-3rem))] flex-col justify-between overflow-y-auto rounded-2xl border border-[#314468] bg-[#151E31]/94 p-5 shadow-2xl backdrop-blur-md"
+      className={`pointer-events-auto fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-[#314468] bg-[#151E31]/95 p-4 shadow-2xl backdrop-blur-md md:inset-x-auto md:right-6 md:top-[calc(var(--nav-h)+4rem)] md:bottom-6 md:max-h-none md:w-[min(390px,calc(100vw-3rem))] md:justify-between md:p-5 ${
+        collapsed ? 'max-h-[30svh]' : 'max-h-[54svh]'
+      }`}
     >
       <div>
         {/* Room Header + Prev / Next Room Switch */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#263552] pb-3.5">
+        <div
+          className={`flex items-center justify-between gap-2 border-[#263552] ${
+            collapsed ? 'md:border-b md:pb-3.5' : 'border-b pb-3.5'
+          }`}
+        >
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-mono text-[11px] text-[#94A3B8]">
               <span
@@ -71,6 +91,15 @@ export function RoomProjectSidePanel({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCollapsed((prev) => !prev)}
+              aria-label={collapsed ? 'Show project details' : 'Hide project details'}
+              aria-expanded={!collapsed}
+              className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#00F0FF] md:hidden"
+            >
+              {collapsed ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
             {hasPrevRoom && (
               <button
                 type="button"
@@ -95,7 +124,7 @@ export function RoomProjectSidePanel({
         </div>
 
         {project ? (
-          <div className="mt-4">
+          <div className={`mt-4 ${collapsed ? 'max-md:hidden' : ''}`}>
             {/* Project Meta + Index Switcher */}
             <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8]">
               <div className="truncate">
@@ -126,7 +155,7 @@ export function RoomProjectSidePanel({
             </p>
 
             {/* Live Preview Viewport Inside Side Details Panel */}
-            <div className="relative mt-3.5 aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#2A3B5E] bg-[#0F172A]">
+            <div className="relative mt-3.5 aspect-[16/8] w-full overflow-hidden rounded-xl border border-[#2A3B5E] bg-[#0F172A] md:aspect-[16/9]">
               {previewMode === 'live' ? (
                 <iframe
                   src={project.liveUrl}
@@ -180,7 +209,7 @@ export function RoomProjectSidePanel({
             </div>
 
             {/* Project Description & Key Points */}
-            <p className="mt-3.5 text-xs leading-relaxed text-[#CBD5E1]">
+            <p className="mt-3.5 line-clamp-3 text-xs leading-relaxed text-[#CBD5E1] md:line-clamp-none">
               <TypewriterText
                 key={`d-${project.id}`}
                 text={project.description}
@@ -191,7 +220,7 @@ export function RoomProjectSidePanel({
             </p>
 
             {project.bulletPoints.length > 0 && (
-              <ul className="mt-3 space-y-1.5 text-xs text-[#E2E8F0]">
+              <ul className="mt-3 space-y-1.5 text-xs text-[#E2E8F0] max-md:hidden">
                 {project.bulletPoints.slice(0, 3).map((point, idx) => (
                   <li key={`${project.id}-bp-${idx}`} className="flex items-start gap-2">
                     <span
@@ -216,7 +245,7 @@ export function RoomProjectSidePanel({
             )}
           </div>
         ) : (
-          <div className="mt-5 border-t border-[#263552] pt-4">
+          <div className={`mt-5 border-t border-[#263552] pt-4 ${collapsed ? 'max-md:hidden' : ''}`}>
             <p className="font-mono text-xs text-[#00F0FF]">
               <TypewriterText key={`sp-${developer.id}`} text={developer.specialty} speedMs={16} />
             </p>
@@ -228,7 +257,7 @@ export function RoomProjectSidePanel({
       </div>
 
       {/* Bottom Controls: Actions & Project Step Buttons */}
-      <div className="mt-4 border-t border-[#263552] pt-3.5">
+      <div className={`mt-4 border-t border-[#263552] pt-3.5 ${collapsed ? 'max-md:hidden' : ''}`}>
         {projects.length > 1 && (
           <div className="mb-3 flex items-center gap-1.5">
             {projects.map((p, idx) => (

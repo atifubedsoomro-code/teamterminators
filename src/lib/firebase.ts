@@ -70,4 +70,6 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-void testConnection();
+// Intentionally not called on load: opening a Firestore channel on every page view only
+// produced "offline" console errors and wasted a connection. Call testConnection() manually
+// when diagnosing Firebase configuration.

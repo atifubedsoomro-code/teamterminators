@@ -46,7 +46,9 @@ export function HomePage({
   }, [isTourPlaying]);
 
   useEffect(() => {
-    const onScroll = () => {
+    let rafId = 0;
+    const measure = () => {
+      rafId = 0;
       const currY = window.scrollY;
       if (Math.abs(currY - prevScrollYRef.current) > 48) {
         prevScrollYRef.current = currY;
@@ -58,10 +60,15 @@ export function HomePage({
       );
       setScrollProgress(Math.min(Math.max(currY / maxScroll, 0), 1));
     };
-    onScroll();
+    // Coalesce bursts of scroll/resize events (very frequent on touch devices) into one update per frame.
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(measure);
+    };
+    measure();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
@@ -254,7 +261,7 @@ export function HomePage({
       {scrollProgress < 0.06 && !isTourPlaying && !roomSlug && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed bottom-8 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2"
+          className="pointer-events-none fixed bottom-[max(2rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2"
         >
           <div className="flex h-10 w-6 justify-center rounded-full border-2 border-[#00F0FF]/80 bg-[#0B1120]/35 pt-2 backdrop-blur-xs">
             <span className="scroll-wheel-dot h-2 w-1 rounded-full bg-[#00F0FF]" />
@@ -264,7 +271,8 @@ export function HomePage({
             <ChevronDown className="h-4 w-4 opacity-55 animate-bounce" />
           </div>
           <span className="font-mono text-[11px] font-semibold tracking-widest text-[#E2E8F0] uppercase drop-shadow">
-            Scroll
+            <span className="pointer-coarse:hidden">Scroll</span>
+            <span className="hidden pointer-coarse:inline">Swipe up</span>
           </span>
         </div>
       )}
@@ -273,7 +281,7 @@ export function HomePage({
       {captionLine && (
         <div
           aria-live="polite"
-          className="pointer-events-none fixed bottom-6 left-6 z-20 max-w-lg font-mono text-xs leading-relaxed text-[#E2E8F0] drop-shadow-[0_2px_10px_rgba(0,0,0,0.92)] sm:text-sm"
+          className="pointer-events-none fixed inset-x-4 top-[calc(var(--nav-h)+4rem)] z-20 font-mono text-xs leading-relaxed text-[#E2E8F0] drop-shadow-[0_2px_10px_rgba(0,0,0,0.92)] md:inset-x-auto md:top-auto md:bottom-6 md:left-6 md:max-w-lg md:text-sm"
         >
           <TypewriterText
             key={captionLine}

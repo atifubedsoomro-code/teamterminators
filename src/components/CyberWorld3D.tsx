@@ -114,7 +114,11 @@ export function CyberWorld3D({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.28;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    // Phones render fewer pixels: big battery/thermal win with almost no visible loss.
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCoarsePointer ? 1.5 : 2),
+    );
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1));
@@ -148,6 +152,21 @@ export function CyberWorld3D({
     controls.minPolarAngle = 0.18;
     controls.target.set(0, 3.2, -4);
     controls.update();
+
+    // The whole experience is driven by page scroll. OrbitControls sets `touch-action: none`,
+    // which on phones swallows every swipe and makes the page impossible to scroll.
+    // `pan-y` hands vertical swipes back to the browser and keeps horizontal drag-to-orbit.
+    renderer.domElement.style.touchAction = 'pan-y';
+
+    // Portrait screens are narrow: widen the vertical FOV so the building and wall frames stay in view.
+    const BASE_FOV = 52;
+    const applyAspect = (w: number, h: number) => {
+      const aspect = w / Math.max(h, 1);
+      camera.aspect = aspect;
+      camera.fov = aspect < 1.2 ? Math.min(88, BASE_FOV + (1.2 - aspect) * 55) : BASE_FOV;
+      camera.updateProjectionMatrix();
+    };
+    applyAspect(container.clientWidth, container.clientHeight);
 
     controls.addEventListener('start', () => {
       userDraggingRef.current = true;
@@ -336,13 +355,21 @@ export function CyberWorld3D({
       }
     };
 
+    let lastW = container.clientWidth;
+    let lastH = container.clientHeight;
     const onResize = () => {
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(container.clientHeight, 1);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      // Mobile browsers fire resize on every scroll as the address bar slides in and out.
+      // Re-allocating the WebGL drawing buffer each time causes visible stutter, so ignore
+      // small height-only changes (the canvas is CSS-stretched, so nothing looks different).
+      if (w === lastW && Math.abs(h - lastH) < 160) return;
+      lastW = w;
+      lastH = h;
+      applyAspect(w, h);
+      // `false` keeps the canvas CSS size at 100% instead of freezing it to pixel values.
+      renderer.setSize(w, h, false);
     };
 
     const onContextLost = (e: Event) => {
@@ -382,10 +409,31 @@ export function CyberWorld3D({
       frameId = window.setTimeout(poll, 5);
     }
 
+    let lastRenderAt = 0;
+    let viewOffsetFrac = 0;
+
     function tick() {
       if (disposed) return;
+
+      // On secondary pages (/projects, /team, ...) the scene is only a slow backdrop:
+      // render at ~30fps there to save battery and keep forms and lists responsive.
+      if (!isHomeTourRef.current && !isSoftwareGl) {
+        const nowMs = performance.now();
+        if (nowMs - lastRenderAt < 33) {
+          frameId = requestAnimationFrame(tick);
+          return;
+        }
+        lastRenderAt = nowMs;
+      }
+
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
+
+      // Portrait phones: pull cameras back a little and frame subjects in the upper half
+      // (the project sheet occupies the lower half), instead of the desktop right-hand panel layout.
+      const isPortrait = camera.aspect < 1;
+      const aspectScale = isPortrait ? 1 + (1 - camera.aspect) * 0.5 : 1;
+      const sideShift = isPortrait ? 0 : 0.78;
 
       island.update(elapsed);
 
@@ -482,7 +530,7 @@ export function CyberWorld3D({
             const rx = firstRoom.anchorGroup.position.x;
             const rz = firstRoom.anchorGroup.position.z;
             const fwd = firstRoom.worldForward;
-            const baseDist = firstRoom.profile.role === 'admin' ? 8.2 : 6.8;
+            const baseDist = (firstRoom.profile.role === 'admin' ? 8.2 : 6.8) * aspectScale;
             _roomThresholdPos.set(rx + fwd.x * baseDist, 2.0, rz + fwd.z * baseDist);
             _roomThresholdLook.set(rx, 0.75, rz);
             _targetCamPos.copy(_entryPos).lerp(_roomThresholdPos, atriumT);
@@ -498,7 +546,7 @@ export function CyberWorld3D({
             const rx = focusedRoom.anchorGroup.position.x;
             const rz = focusedRoom.anchorGroup.position.z;
             const fwd = focusedRoom.worldForward;
-            const baseDist = focusedRoom.profile.role === 'admin' ? 8.0 : 6.6;
+            const baseDist = (focusedRoom.profile.role === 'admin' ? 8.0 : 6.6) * aspectScale;
 
             _roomThresholdPos.set(rx + fwd.x * baseDist, 1.95, rz + fwd.z * baseDist);
             _roomThresholdLook.set(rx, 0.75, rz);
@@ -510,8 +558,9 @@ export function CyberWorld3D({
               // Orbit gently across empty themed studio, offset left so side info card stays clear
               _camRight.set(fwd.z, 0, -fwd.x).normalize();
               const pan = (rp - 0.5) * 2.2;
-              _targetCamPos.copy(_roomThresholdPos).addScaledVector(_camRight, 0.9 + pan * 0.4);
-              _targetLookAt.copy(_roomThresholdLook).addScaledVector(_camRight, 0.9);
+              const emptyShift = isPortrait ? 0 : 0.9;
+              _targetCamPos.copy(_roomThresholdPos).addScaledVector(_camRight, emptyShift + pan * 0.4);
+              _targetLookAt.copy(_roomThresholdLook).addScaledVector(_camRight, emptyShift);
             } else if (rp < 0.14) {
               // Glide smoothly into room threshold
               const arriveT = smoothstep01(rp / 0.14);
@@ -528,10 +577,10 @@ export function CyberWorld3D({
               if (anchor) {
                 // Shift focus right so the zoomed 3D wall frame lands left-of-center alongside the right Project Details panel
                 _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                const zoomDist = focusedRoom.profile.role === 'admin' ? 3.25 : 2.62;
+                const zoomDist = (focusedRoom.profile.role === 'admin' ? 3.25 : 2.62) * aspectScale;
                 const pushPull = (1 - smoothstep01(activeTour.projectProgress / 0.36)) * 1.1;
 
-                _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, 0.78);
+                _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
                 _frameCamPos
                   .copy(_frameCamLook)
                   .addScaledVector(anchor.worldNormal, zoomDist + pushPull);
@@ -559,8 +608,8 @@ export function CyberWorld3D({
               const anchor = focusedRoom.wallFrames[lastFrameIdx];
               if (anchor) {
                 _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                const zoomDist = focusedRoom.profile.role === 'admin' ? 3.25 : 2.62;
-                _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, 0.78);
+                const zoomDist = (focusedRoom.profile.role === 'admin' ? 3.25 : 2.62) * aspectScale;
+                _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
                 _frameCamPos.copy(_frameCamLook).addScaledVector(anchor.worldNormal, zoomDist);
                 _frameCamPos.y = anchor.worldPos.y + 0.12;
                 _targetCamPos.copy(_frameCamPos).lerp(_roomThresholdPos, exitT);
@@ -581,6 +630,17 @@ export function CyberWorld3D({
         controls.target.x = THREE.MathUtils.damp(controls.target.x, _targetLookAt.x, 4.8, delta);
         controls.target.y = THREE.MathUtils.damp(controls.target.y, _targetLookAt.y, 4.8, delta);
         controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, 4.8, delta);
+      }
+
+      // Slide the rendered view up in portrait room views so the subject clears the bottom sheet.
+      const wantOffset = isPortrait && activeTour?.phase === 'room' ? 0.2 : 0;
+      viewOffsetFrac = THREE.MathUtils.damp(viewOffsetFrac, wantOffset, 5, delta);
+      if (Math.abs(viewOffsetFrac) > 0.002) {
+        const vw = renderer.domElement.clientWidth || 1;
+        const vh = Math.max(renderer.domElement.clientHeight, 1);
+        camera.setViewOffset(vw, vh, 0, vh * viewOffsetFrac, vw, vh);
+      } else if (camera.view?.enabled) {
+        camera.clearViewOffset();
       }
 
       controls.update();

@@ -1,4 +1,11 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
 import type { AuthStatus, AuthUser } from '../types';
@@ -23,11 +30,69 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+const SESSION_STORAGE_KEY = 'tt.session';
+
+function readStoredToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredToken(value: string | null): void {
+  try {
+    if (value) window.sessionStorage.setItem(SESSION_STORAGE_KEY, value);
+    else window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Storage can be blocked (private mode); the session just won't survive a refresh.
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [status, setStatus] = useState<AuthStatus | null>(null);
+  // The Firebase listener is subscribed once; it reads the live token through this ref
+  // instead of re-subscribing on every token change (which could re-login a user mid-logout).
+  const tokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    tokenRef.current = token;
+    // Only persist real tokens here: the initial null render must not wipe a stored session
+    // before it is restored, and logout() clears storage explicitly.
+    if (token) writeStoredToken(token);
+  }, [token]);
+
+  // Restore a previous session after a page refresh.
+  useEffect(() => {
+    const stored = readStoredToken();
+    if (!stored) return;
+    let active = true;
+    void (async () => {
+      try {
+        const resp = await fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${stored}` },
+        });
+        if (!active) return;
+        if (resp.ok) {
+          const data = (await resp.json()) as { user?: AuthUser };
+          if (data.user && !tokenRef.current) {
+            setToken(stored);
+            setUser(data.user);
+          }
+        } else if (resp.status === 401) {
+          writeStoredToken(null);
+        }
+      } catch {
+        // Offline at boot: keep the stored token and let the user retry.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -47,7 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser && !token) {
+      if (fbUser && !tokenRef.current) {
         try {
           const idToken = await fbUser.getIdToken();
           const resp = await fetch('/api/auth/firebase-sync', {
@@ -67,7 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
     });
     return unsubscribe;
-  }, [token]);
+  }, []);
 
   const loginWithCredentials = useCallback(async (email: string, password: string) => {
     try {
@@ -156,6 +221,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    tokenRef.current = null;
+    writeStoredToken(null);
     setToken(null);
     setUser(null);
     try {

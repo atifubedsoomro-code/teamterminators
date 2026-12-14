@@ -2,7 +2,21 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#10182B" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310182B'/%3E%3Cpath d='M14 20h36M32 20v26M20 46h24' stroke='%2300F0FF' stroke-width='6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E"
+    />
     <title>Team Terminators — Interactive 3D Engineering Office</title>
     <meta
       name="description"
@@ -24,6 +38,11 @@
   </head>
   <body class="bg-[#06070B] text-[#E6EDF7] antialiased selection:bg-[#00F0FF]/25 selection:text-[#00F0FF]">
     <div id="root"></div>
+    <noscript>
+      <p style="padding: 2rem; font-family: sans-serif; color: #e6edf7">
+        Team Terminators needs JavaScript enabled to render its interactive 3D office.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
