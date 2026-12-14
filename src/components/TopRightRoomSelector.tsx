@@ -41,24 +41,30 @@ export function TopRightRoomSelector({
   }, [open]);
 
   const activeDev = activePhase === 'room' ? developers[activeRoomIndex] : null;
-  const triggerLabel = activeDev ? activeDev.fullName : 'Developers / Floors';
+  const triggerLabel = activeDev
+    ? activeDev.fullName
+    : activePhase === 'gate'
+      ? 'Entrance'
+      : activePhase === 'atrium'
+        ? 'Atrium'
+        : 'Floors';
 
   return (
     <div
       ref={containerRef}
-      className="pointer-events-auto fixed right-4 top-[calc(var(--nav-h)+0.75rem)] z-30 flex max-w-[calc(100vw-2rem)] flex-col items-end sm:right-6"
+      className="pointer-events-auto fixed right-3 top-[calc(var(--nav-h)+0.5rem)] z-30 flex max-w-[calc(100vw-9.5rem)] flex-col items-end sm:right-6 md:top-[calc(var(--nav-h)+0.75rem)] md:max-w-[calc(100vw-2rem)]"
     >
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="glass-studio-card inline-flex min-h-9 max-w-full items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold text-[#F8FAFC] transition-colors hover:border-[#38BDF8]/60 hover:text-[#7DD3FC]"
+        className="glass-studio-card inline-flex min-h-9 max-w-full items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold text-[#F8FAFC] transition-colors hover:border-[#38BDF8]/60 hover:text-[#7DD3FC] sm:gap-2 sm:px-3.5"
       >
         <DoorOpen className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
-        <span className="max-w-[160px] truncate sm:max-w-[190px]">{triggerLabel}</span>
+        <span className="max-w-[125px] truncate sm:max-w-[190px]">{triggerLabel}</span>
         <ChevronDown
-          className={`h-3.5 w-3.5 text-[#94A3B8] transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition-transform duration-150 ${
             open ? 'rotate-180' : ''
           }`}
         />

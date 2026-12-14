@@ -1,19 +1,40 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Building2, ExternalLink, Globe, Image as ImageIcon } from 'lucide-react';
+import {
+  ArrowLeft,
+  Building2,
+  Check,
+  ExternalLink,
+  Globe,
+  Image as ImageIcon,
+  Pencil,
+  Send,
+  Share2,
+} from 'lucide-react';
+import type { ContactModalDefaults } from '../components/ContactTeamModal';
 import { ResponsiveLivePreviewStage } from '../components/ResponsiveLivePreviewStage';
 import { TypewriterText } from '../components/TypewriterText';
+import { useAuth } from '../context/AuthContext';
 import { displayAuthorName } from '../lib/displayAuthor';
 import { findRoomForProject, getRoomProjectPath } from '../lib/roomRoutes';
+import { applyRouteSeo } from '../lib/seo';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
 import type { PortfolioProject } from '../types';
 
-export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperRoomProfile[] }) {
+export function ProjectDetailPage({
+  developers = [],
+  onRequestProject,
+}: {
+  developers?: DeveloperRoomProfile[];
+  onRequestProject?: (defaults?: ContactModalDefaults) => void;
+}) {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const [project, setProject] = useState<PortfolioProject | null>(null);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'live' | 'screenshots'>('live');
   const [activeShot, setActiveShot] = useState(0);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -34,6 +55,26 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
       active = false;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!project) return;
+    applyRouteSeo({
+      title: `${project.title} — Team Terminators Case Study`,
+      description: `${project.tagline} Engineered by ${displayAuthorName(project.authorName)} (${project.category}).`,
+      path: `/projects/${project.id}`,
+    });
+  }, [project]);
+
+  async function handleCopyShareLink() {
+    if (!project) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/projects/${project.id}`);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Ignore clipboard failures in restricted frames
+    }
+  }
 
   if (loading) {
     return (
@@ -66,6 +107,12 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
   const screenshots = project.screenshots;
   const roomMatch = findRoomForProject(developers, project);
   const roomProjectPath = roomMatch ? getRoomProjectPath(roomMatch.developer, project) : null;
+  const hasCaseStudyExtras = Boolean(
+    project.clientName ||
+      project.impactMetric ||
+      project.architectureSummary ||
+      project.testimonialQuote,
+  );
 
   return (
     <div className="relative z-10 mx-auto max-w-6xl px-6 py-12 lg:px-10">
@@ -86,6 +133,12 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
               <span>{displayAuthorName(project.authorName)}</span>
               <span aria-hidden="true">·</span>
               <span>{project.authorRole}</span>
+              {project.clientName && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#E2E8F0]">Client: {project.clientName}</span>
+                </>
+              )}
             </div>
             <h1 className="font-display mt-2 text-3xl font-bold text-white">
               <TypewriterText text={project.title} speedMs={24} />
@@ -93,13 +146,44 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
             <p className="mt-2 text-sm text-[#CBD5E1]">
               <TypewriterText text={project.tagline} speedMs={14} delayMs={180} showCursor={false} />
             </p>
+            {project.impactMetric && (
+              <p className="mt-2 font-mono text-xs font-semibold text-[#34D399]">
+                Outcome: {project.impactMetric}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 self-start">
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink()}
+              className="cyber-btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2.5 text-xs font-semibold"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#34D399]" />
+                  Copied Link
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  Share
+                </>
+              )}
+            </button>
+            {user && (user.role === 'admin' || user.uid === project.authorUid) && (
+              <Link
+                to={`/studio?edit=${encodeURIComponent(project.id)}`}
+                className="cyber-btn-secondary inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-xs font-semibold"
+              >
+                <Pencil className="h-3.5 w-3.5 text-[#38BDF8]" />
+                Edit Project
+              </Link>
+            )}
             {roomProjectPath && (
               <Link
                 to={roomProjectPath}
-                className="cyber-btn-secondary inline-flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-semibold"
+                className="cyber-btn-secondary inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-xs font-semibold"
               >
                 <Building2 className="h-3.5 w-3.5 text-[#38BDF8]" />
                 View on 3D Floor
@@ -109,7 +193,7 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
               href={project.liveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="cyber-btn-primary inline-flex items-center gap-2 whitespace-nowrap px-5 py-2.5 text-xs font-bold"
+              className="cyber-btn-primary inline-flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-xs font-bold"
             >
               Open Live App
               <ExternalLink className="h-3.5 w-3.5" />
@@ -191,20 +275,47 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
         </div>
 
         <div className="mt-8 grid gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
-              Technical Overview
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#CBD5E1]">
-              <TypewriterText
-                text={project.description}
-                speedMs={8}
-                sound={false}
-                showCursor={false}
-                triggerOnView
-              />
-            </p>
+          <div className="space-y-6 lg:col-span-7">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
+                Technical Overview
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#CBD5E1]">
+                <TypewriterText
+                  text={project.description}
+                  speedMs={8}
+                  sound={false}
+                  showCursor={false}
+                  triggerOnView
+                />
+              </p>
+            </div>
+
+            {project.architectureSummary && (
+              <div className="border-t border-white/[0.08] pt-5">
+                <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
+                  System Architecture &amp; Decisions
+                </h2>
+                <p className="mt-2.5 text-sm leading-relaxed text-[#CBD5E1]">
+                  {project.architectureSummary}
+                </p>
+              </div>
+            )}
+
+            {hasCaseStudyExtras && project.testimonialQuote && (
+              <blockquote className="rounded-2xl border border-white/[0.1] bg-white/[0.03] p-5">
+                <p className="text-sm leading-relaxed text-[#E2E8F0]">
+                  &ldquo;{project.testimonialQuote}&rdquo;
+                </p>
+                {(project.testimonialAuthor || project.clientName) && (
+                  <footer className="mt-2.5 font-mono text-xs text-[#38BDF8]">
+                    {[project.testimonialAuthor, project.clientName].filter(Boolean).join(' · ')}
+                  </footer>
+                )}
+              </blockquote>
+            )}
           </div>
+
           <div className="lg:col-span-5">
             <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
               Key Highlights
@@ -223,6 +334,33 @@ export function ProjectDetailPage({ developers = [] }: { developers?: DeveloperR
                 {project.techStack.join(' · ')}
               </p>
             </div>
+
+            {onRequestProject && (
+              <div className="mt-6 rounded-2xl border border-white/[0.1] bg-white/[0.03] p-5">
+                <p className="font-display text-base font-bold text-white">
+                  Need something similar built?
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#9FB0CA]">
+                  Commission {displayAuthorName(project.authorName)} or the Team Terminators squad for
+                  your {project.category.toLowerCase()} initiative.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRequestProject({
+                      serviceScope: project.category,
+                      preferredDeveloperId: project.authorUid,
+                      preferredDeveloperName: displayAuthorName(project.authorName),
+                      contextLabel: project.title,
+                    })
+                  }
+                  className="cyber-btn-primary mt-4 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Request Similar Build
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

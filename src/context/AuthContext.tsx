@@ -3,88 +3,88 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
 } from 'react';
+import { apiFetch } from '../lib/apiClient';
 import type { AuthStatus, AuthUser } from '../types';
 
 interface AuthContextValue {
   user: AuthUser | null;
-  token: string | null;
   authReady: boolean;
+  rememberMe: boolean;
   status: AuthStatus | null;
   refreshStatus: () => Promise<void>;
+  refreshSession: () => Promise<void>;
   loginWithCredentials: (
     email: string,
     password: string,
+    rememberMe?: boolean,
   ) => Promise<{ ok: boolean; error?: string; needsClaim?: boolean }>;
   claimAdminPasscode: (
     email: string,
     password: string,
     confirmPassword?: string,
+    rememberMe?: boolean,
   ) => Promise<{ ok: boolean; error?: string }>;
-  updateSession: (newToken: string, updatedUser: AuthUser) => void;
+  updateSession: (updatedUser: AuthUser) => void;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-const SESSION_STORAGE_KEY = 'tt.session';
-
-function readStoredToken(): string | null {
-  try {
-    return window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredToken(value: string | null): void {
-  try {
-    if (value) window.sessionStorage.setItem(SESSION_STORAGE_KEY, value);
-    else window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-  } catch {
-    // Storage can be blocked (private mode); the session just won't survive a refresh.
-  }
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [status, setStatus] = useState<AuthStatus | null>(null);
-  const tokenRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    tokenRef.current = token;
-    if (token) writeStoredToken(token);
-  }, [token]);
-
-  // Restore a previous session after a page refresh.
-  useEffect(() => {
-    const stored = readStoredToken();
-    if (!stored) {
-      setAuthReady(true);
-      return;
+  const refreshSession = useCallback(async () => {
+    try {
+      const resp = await apiFetch('/api/auth/me');
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          user?: AuthUser;
+          rememberMe?: boolean;
+        };
+        if (data.user) {
+          setUser(data.user);
+          if (typeof data.rememberMe === 'boolean') {
+            setRememberMe(data.rememberMe);
+          }
+          return;
+        }
+      }
+      if (resp.status === 401) {
+        setUser(null);
+      }
+    } catch {
+      // Keep current in-memory state if offline during a background check
     }
+  }, []);
+
+  // Restore persistent HttpOnly cookie session on page load or refresh.
+  useEffect(() => {
     let active = true;
     void (async () => {
       try {
-        const resp = await fetch('/api/auth/me', {
-          headers: { Authorization: `Bearer ${stored}` },
-        });
+        const resp = await apiFetch('/api/auth/me');
         if (!active) return;
         if (resp.ok) {
-          const data = (await resp.json()) as { user?: AuthUser };
-          if (data.user && !tokenRef.current) {
-            setToken(stored);
+          const data = (await resp.json()) as {
+            user?: AuthUser;
+            rememberMe?: boolean;
+          };
+          if (data.user) {
             setUser(data.user);
+            if (typeof data.rememberMe === 'boolean') {
+              setRememberMe(data.rememberMe);
+            }
           }
         } else if (resp.status === 401) {
-          writeStoredToken(null);
+          setUser(null);
         }
       } catch {
-        // Offline at boot: keep the stored token and let the user retry.
+        // Offline at boot; leave user unauthenticated without wiping server cookie.
       } finally {
         if (active) setAuthReady(true);
       }
@@ -96,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshStatus = useCallback(async () => {
     try {
-      const resp = await fetch('/api/auth/status');
+      const resp = await apiFetch('/api/auth/status');
       if (resp.ok) {
         const data = (await resp.json()) as AuthStatus;
         setStatus(data);
@@ -110,52 +110,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshStatus();
   }, [refreshStatus]);
 
-  const loginWithCredentials = useCallback(async (email: string, password: string) => {
-    try {
-      const resp = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = (await resp.json()) as {
-        token?: string;
-        user?: AuthUser;
-        error?: string;
-        needsClaim?: boolean;
-      };
-      if (!resp.ok || !data.token || !data.user) {
-        return {
-          ok: false,
-          error: data.error || 'Authentication failed.',
-          needsClaim: data.needsClaim,
-        };
-      }
-      setToken(data.token);
-      setUser(data.user);
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'Network error during authentication.' };
-    }
-  }, []);
-
-  const claimAdminPasscode = useCallback(
-    async (email: string, password: string, confirmPassword?: string) => {
+  const loginWithCredentials = useCallback(
+    async (email: string, password: string, keepSignedIn = true) => {
       try {
-        const resp = await fetch('/api/auth/admin-claim', {
+        const resp = await apiFetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, confirmPassword }),
+          body: JSON.stringify({ email, password, rememberMe: keepSignedIn }),
         });
         const data = (await resp.json()) as {
-          token?: string;
           user?: AuthUser;
+          rememberMe?: boolean;
+          error?: string;
+          needsClaim?: boolean;
+        };
+        if (!resp.ok || !data.user) {
+          return {
+            ok: false,
+            error: data.error || 'Authentication failed.',
+            needsClaim: data.needsClaim,
+          };
+        }
+        setUser(data.user);
+        setRememberMe(data.rememberMe ?? keepSignedIn);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error during authentication.' };
+      }
+    },
+    [],
+  );
+
+  const claimAdminPasscode = useCallback(
+    async (
+      email: string,
+      password: string,
+      confirmPassword?: string,
+      keepSignedIn = true,
+    ) => {
+      try {
+        const resp = await apiFetch('/api/auth/admin-claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email,
+            password,
+            confirmPassword,
+            rememberMe: keepSignedIn,
+          }),
+        });
+        const data = (await resp.json()) as {
+          user?: AuthUser;
+          rememberMe?: boolean;
           error?: string;
         };
-        if (!resp.ok || !data.token || !data.user) {
+        if (!resp.ok || !data.user) {
           return { ok: false, error: data.error || 'Could not claim admin passcode.' };
         }
-        setToken(data.token);
         setUser(data.user);
+        setRememberMe(data.rememberMe ?? keepSignedIn);
         await refreshStatus();
         return { ok: true };
       } catch {
@@ -165,27 +178,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [refreshStatus],
   );
 
-  const updateSession = useCallback((newToken: string, updatedUser: AuthUser) => {
-    setToken(newToken);
+  const updateSession = useCallback((updatedUser: AuthUser) => {
     setUser(updatedUser);
-    writeStoredToken(newToken);
   }, []);
 
   const logout = useCallback(async () => {
-    tokenRef.current = null;
-    writeStoredToken(null);
-    setToken(null);
-    setUser(null);
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear client state even if offline
+    } finally {
+      setUser(null);
+    }
   }, []);
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        token,
         authReady,
+        rememberMe,
         status,
         refreshStatus,
+        refreshSession,
         loginWithCredentials,
         claimAdminPasscode,
         updateSession,

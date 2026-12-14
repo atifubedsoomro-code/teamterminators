@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 import {
   buildDeveloperRoomMesh,
@@ -40,13 +39,18 @@ interface CyberWorld3DProps {
   wallDisplayMode?: WallDisplayMode;
   interactiveProjectId?: string | null;
   breachActive: boolean;
+  paused?: boolean;
 }
+
+type QualityTier = 'high' | 'medium' | 'low';
 
 interface WallCssOverlay {
   anchor: WallFrameAnchor;
   cssObj: CSS3DObject;
   wrapper: HTMLDivElement;
   iframe: HTMLIFrameElement | null;
+  liveUrl: string;
+  iframeLoadedSrc: string;
   img: HTMLImageElement | null;
   lastMode: WallDisplayMode | null;
   lastInteractive: boolean | null;
@@ -94,12 +98,14 @@ export function CyberWorld3D({
   wallDisplayMode = 'live',
   interactiveProjectId = null,
   breachActive,
+  paused = false,
 }: CyberWorld3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [fallbackActive, setFallbackActive] = useState(false);
 
   const isHomeTourRef = useRef(isHomeTour);
   const breachRef = useRef(breachActive);
+  const pausedRef = useRef(paused);
   const cameraPresetRef = useRef<StudioCameraPreset>(cameraPreset);
   const wallDisplayModeRef = useRef<WallDisplayMode>(wallDisplayMode);
   const interactiveProjectIdRef = useRef<string | null>(interactiveProjectId);
@@ -114,28 +120,41 @@ export function CyberWorld3D({
   const userDraggingRef = useRef(false);
   const gateOpenRef = useRef(false);
   const hoveredProjectIdRef = useRef<string | null>(null);
+  const wakeLoopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     isHomeTourRef.current = isHomeTour;
+    wakeLoopRef.current?.();
   }, [isHomeTour]);
 
   useEffect(() => {
     breachRef.current = breachActive;
+    wakeLoopRef.current?.();
   }, [breachActive]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (!paused) {
+      wakeLoopRef.current?.();
+    }
+  }, [paused]);
 
   useEffect(() => {
     cameraPresetRef.current = cameraPreset;
     if (cameraPreset !== 'auto') {
       userDraggingRef.current = false;
     }
+    wakeLoopRef.current?.();
   }, [cameraPreset]);
 
   useEffect(() => {
     wallDisplayModeRef.current = wallDisplayMode;
+    wakeLoopRef.current?.();
   }, [wallDisplayMode]);
 
   useEffect(() => {
     interactiveProjectIdRef.current = interactiveProjectId;
+    wakeLoopRef.current?.();
   }, [interactiveProjectId]);
 
   useEffect(() => {
@@ -158,6 +177,7 @@ export function CyberWorld3D({
 
   useEffect(() => {
     syncRoomsFnRef.current?.(developers);
+    wakeLoopRef.current?.();
   }, [developers]);
 
   useEffect(() => {
@@ -191,16 +211,19 @@ export function CyberWorld3D({
       return;
     }
 
+    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    const hwThreads = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
+    let qualityTier: QualityTier =
+      isSoftwareGl || hwThreads <= 2
+        ? 'low'
+        : isCoarsePointer || hwThreads <= 4
+          ? 'medium'
+          : 'high';
+
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.24;
-    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
-    renderer.setPixelRatio(
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCoarsePointer ? 1.5 : 2),
-    );
-    renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1));
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -219,8 +242,8 @@ export function CyberWorld3D({
     container.appendChild(cssRenderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1a30);
-    scene.fog = new THREE.FogExp2(0x0b1a30, 0.004);
+    scene.background = new THREE.Color(0x161b2e);
+    scene.fog = new THREE.FogExp2(0x1a1e33, 0.00115);
 
     const cssScene = new THREE.Scene();
 
@@ -228,9 +251,9 @@ export function CyberWorld3D({
       52,
       container.clientWidth / Math.max(container.clientHeight, 1),
       0.15,
-      500,
+      2400,
     );
-    camera.position.set(0, 32, 82);
+    camera.position.set(-42, 23, 214);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
@@ -238,10 +261,10 @@ export function CyberWorld3D({
     controls.enablePan = false;
     controls.enableZoom = false;
     controls.minDistance = 1.5;
-    controls.maxDistance = 155;
+    controls.maxDistance = 420;
     controls.maxPolarAngle = Math.PI * 0.485;
-    controls.minPolarAngle = 0.18;
-    controls.target.set(0, 4.5, -3);
+    controls.minPolarAngle = 0.16;
+    controls.target.set(-10, 4.5, -12);
     controls.update();
 
     renderer.domElement.style.touchAction = 'pan-y';
@@ -250,7 +273,12 @@ export function CyberWorld3D({
     const applyAspect = (w: number, h: number) => {
       const aspect = w / Math.max(h, 1);
       camera.aspect = aspect;
-      camera.fov = aspect < 1.2 ? Math.min(88, BASE_FOV + (1.2 - aspect) * 55) : BASE_FOV;
+      camera.fov =
+        aspect < 1.0
+          ? Math.min(72, BASE_FOV + (1.0 - aspect) * 36)
+          : aspect < 1.2
+            ? BASE_FOV + (1.2 - aspect) * 20
+            : BASE_FOV;
       camera.updateProjectionMatrix();
     };
     applyAspect(container.clientWidth, container.clientHeight);
@@ -262,21 +290,48 @@ export function CyberWorld3D({
       userDraggingRef.current = false;
     });
 
+    const island = buildIslandEnvironment(isSoftwareGl, isCoarsePointer);
+    scene.add(island.root);
+
+    // Build an outdoor sunset sky + deep ocean PMREM environment for natural hull/glass reflections
+    const sunsetEnvScene = new THREE.Scene();
+    sunsetEnvScene.background = new THREE.Color(0x1b1e36);
+    const envHemi = new THREE.HemisphereLight(0xffb57a, 0x08243d, 2.1);
+    sunsetEnvScene.add(envHemi);
+    const envSunGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(8, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffc68a }),
+    );
+    envSunGlow.position.copy(island.sunDirection).multiplyScalar(45);
+    sunsetEnvScene.add(envSunGlow);
+    const envDuskSky = new THREE.Mesh(
+      new THREE.PlaneGeometry(90, 32),
+      new THREE.MeshBasicMaterial({ color: 0xe67e56, side: THREE.DoubleSide }),
+    );
+    envDuskSky.position.copy(island.sunDirection).multiplyScalar(42);
+    envDuskSky.position.y = 4;
+    envDuskSky.lookAt(0, 0, 0);
+    sunsetEnvScene.add(envDuskSky);
+
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const envTexture = pmremGenerator.fromScene(sunsetEnvScene, 0.04).texture;
     scene.environment = envTexture;
     pmremGenerator.dispose();
+    envSunGlow.geometry.dispose();
+    (envSunGlow.material as THREE.Material).dispose();
+    envDuskSky.geometry.dispose();
+    (envDuskSky.material as THREE.Material).dispose();
 
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1a3829, 1.55);
+    const hemiLight = new THREE.HemisphereLight(0xffc296, 0x0b2a46, 1.35);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xf8fafc, 2.5);
-    keyLight.position.set(28, 52, 38);
+    const keyLight = new THREE.DirectionalLight(0xffb878, 2.55);
+    keyLight.position.copy(island.sunDirection).multiplyScalar(135);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 175;
-    const d = 58;
+    keyLight.shadow.camera.near = 20;
+    keyLight.shadow.camera.far = 260;
+    const d = 75;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
@@ -285,23 +340,52 @@ export function CyberWorld3D({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x00f0ff, 1.25);
-    rimLight.position.set(-28, 22, -28);
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.25);
+    rimLight.position.set(-22, 34, 65);
     scene.add(rimLight);
 
     const atriumSkyLight = new THREE.PointLight(0xdbeafe, 5.5, 58, 1.1);
     atriumSkyLight.position.set(0, 8.5, 11.0);
     scene.add(atriumSkyLight);
 
-    const island = buildIslandEnvironment(isSoftwareGl);
-    scene.add(island.root);
+    const applyQualityTier = (tier: QualityTier) => {
+      qualityTier = tier;
+      const targetRatio =
+        tier === 'low' || isSoftwareGl
+          ? 1
+          : tier === 'medium'
+            ? Math.min(window.devicePixelRatio, 1.25)
+            : Math.min(window.devicePixelRatio, isCoarsePointer ? 1.5 : 2);
+      renderer.setPixelRatio(targetRatio);
+      const enableShadows = !isSoftwareGl && tier !== 'low';
+      renderer.shadowMap.enabled = enableShadows;
+      keyLight.castShadow = enableShadows;
+      if (island.oceanMesh.material.uniforms['distortionScale']) {
+        island.oceanMesh.material.uniforms['distortionScale'].value =
+          tier === 'low' ? 1.6 : tier === 'medium' ? 2.2 : 2.8;
+      }
+      renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
+    };
+    applyQualityTier(qualityTier);
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    island.disposableTextures.forEach((tex) => {
+      tex.anisotropy = maxAniso;
+    });
+
+    // Shared buoyant vessel group (yacht + HQ building + developer rooms) synced with CSS3D walls
+    const vesselGroup = new THREE.Group();
+    scene.add(vesselGroup);
+    vesselGroup.add(island.yachtGroup);
+
     const hqContainer = new THREE.Group();
-    scene.add(hqContainer);
+    vesselGroup.add(hqContainer);
 
     const suitesGroup = new THREE.Group();
-    scene.add(suitesGroup);
+    vesselGroup.add(suitesGroup);
+
+    const cssVesselGroup = new THREE.Group();
+    cssScene.add(cssVesselGroup);
 
     let hq: HeadquartersBuildingAssembly | null = null;
     let builtRooms: BuiltDeveloperRoom[] = [];
@@ -310,7 +394,7 @@ export function CyberWorld3D({
 
     const clearWallOverlays = () => {
       for (const ov of activeWallOverlays) {
-        cssScene.remove(ov.cssObj);
+        cssVesselGroup.remove(ov.cssObj);
         if (ov.iframe) {
           ov.iframe.src = 'about:blank';
         }
@@ -395,9 +479,10 @@ export function CyberWorld3D({
         }
 
         let iframeEl: HTMLIFrameElement | null = null;
-        if (isSafeEmbedUrl(proj.liveUrl)) {
+        const safeUrl = isSafeEmbedUrl(proj.liveUrl) ? proj.liveUrl : '';
+        if (safeUrl) {
           iframeEl = document.createElement('iframe');
-          iframeEl.src = proj.liveUrl;
+          iframeEl.src = 'about:blank';
           iframeEl.title = `${proj.title} live wall preview`;
           iframeEl.loading = 'lazy';
           iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
@@ -406,6 +491,7 @@ export function CyberWorld3D({
           iframeEl.style.width = '100%';
           iframeEl.style.height = '100%';
           iframeEl.style.border = '0';
+          iframeEl.style.display = 'none';
           iframeEl.style.backgroundColor = shot ? 'transparent' : '#080E1B';
           iframeEl.style.pointerEvents = 'none';
           wrapper.appendChild(iframeEl);
@@ -416,13 +502,15 @@ export function CyberWorld3D({
         cssObj.rotation.set(0, anchor.screenYaw, 0);
         cssObj.scale.set(anchor.screenWidth / domW, anchor.screenHeight / domH, 1);
         cssObj.visible = false;
-        cssScene.add(cssObj);
+        cssVesselGroup.add(cssObj);
 
         activeWallOverlays.push({
           anchor,
           cssObj,
           wrapper,
           iframe: iframeEl,
+          liveUrl: safeUrl,
+          iframeLoadedSrc: '',
           img: imgEl,
           lastMode: null,
           lastInteractive: null,
@@ -706,8 +794,41 @@ export function CyberWorld3D({
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
+    let isSleeping = false;
     let currentDoorSlide = gateOpenRef.current ? 5.6 : 0;
     let currentBreachMix = 0;
+    let currentMotionScale = 1.0;
+
+    let lastInteractionAt = performance.now();
+    let perfWindowElapsed = 0;
+    let perfWindowFrames = 0;
+    let lastQualityStepAt = 0;
+
+    const wakeLoop = () => {
+      lastInteractionAt = performance.now();
+      if (disposed || document.hidden || pausedRef.current) return;
+      if (isSleeping) {
+        isSleeping = false;
+        clock.getDelta();
+        frameId = requestAnimationFrame(tick);
+      }
+    };
+    wakeLoopRef.current = wakeLoop;
+
+    const markInteraction = () => {
+      wakeLoop();
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden && !pausedRef.current) {
+        wakeLoop();
+      }
+    };
+    window.addEventListener('scroll', markInteraction, { passive: true });
+    window.addEventListener('resize', markInteraction, { passive: true });
+    renderer.domElement.addEventListener('pointerdown', markInteraction, { passive: true });
+    renderer.domElement.addEventListener('pointermove', markInteraction, { passive: true });
+    renderer.domElement.addEventListener('wheel', markInteraction, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const cSky = new THREE.Color(0xdbeafe);
     const cAccent = new THREE.Color(0x38bdf8);
@@ -734,6 +855,10 @@ export function CyberWorld3D({
 
     function tick() {
       if (disposed) return;
+      if (document.hidden || pausedRef.current) {
+        isSleeping = true;
+        return;
+      }
 
       if (!isHomeTourRef.current && !isSoftwareGl) {
         const nowMs = performance.now();
@@ -744,14 +869,38 @@ export function CyberWorld3D({
         lastRenderAt = nowMs;
       }
 
-      const delta = Math.min(clock.getDelta(), 0.1);
+      const rawDelta = clock.getDelta();
+      const delta = Math.min(rawDelta, 0.1);
       const elapsed = clock.getElapsedTime();
 
-      const isPortrait = camera.aspect < 1;
-      const aspectScale = isPortrait ? 1 + (1 - camera.aspect) * 0.45 : 1;
-      const sideShift = isPortrait ? 0 : 0.72;
+      if (!isSoftwareGl && isHomeTourRef.current && rawDelta > 0.001 && rawDelta < 0.25) {
+        perfWindowElapsed += rawDelta;
+        perfWindowFrames += 1;
+        if (perfWindowElapsed >= 1.8 && perfWindowFrames >= 16) {
+          const avgMs = (perfWindowElapsed / perfWindowFrames) * 1000;
+          const nowPerf = performance.now();
+          if (avgMs > 36 && nowPerf - lastQualityStepAt > 4000) {
+            if (qualityTier === 'high') {
+              applyQualityTier('medium');
+              lastQualityStepAt = nowPerf;
+            } else if (qualityTier === 'medium') {
+              applyQualityTier('low');
+              lastQualityStepAt = nowPerf;
+            }
+          }
+          perfWindowElapsed = 0;
+          perfWindowFrames = 0;
+        }
+      }
 
-      island.update(elapsed);
+      const isPortrait = camera.aspect < 1;
+      const aspectScale = isPortrait ? 1 + (1 - camera.aspect) * 0.42 : 1;
+      const sideShift = isPortrait ? 0 : 0.72;
+      const halfHorizTan =
+        Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * Math.max(camera.aspect, 0.38);
+      const portraitWallDist = isPortrait
+        ? THREE.MathUtils.clamp(5.05 / halfHorizTan, 5.2, 12.6)
+        : 4.55;
 
       smoothScrollProgress = THREE.MathUtils.damp(smoothScrollProgress, rawScrollProgress, 6.2, delta);
       scrollVelocity = THREE.MathUtils.damp(scrollVelocity, 0, 5, delta);
@@ -766,6 +915,28 @@ export function CyberWorld3D({
           )
         : null;
 
+      const activeRoomIdx = activeTour?.phase === 'room' ? activeTour.activeRoomIndex : 0;
+      const insideRoomPhase = activeTour?.phase === 'room';
+      island.update(elapsed, !insideRoomPhase || activeRoomIdx === 0);
+
+      // Gentle buoyant oceanic heave/pitch/roll outdoors, smoothly stabilized once inside suites
+      const targetMotion = activeTour
+        ? activeTour.phase === 'drone'
+          ? 1.0
+          : activeTour.phase === 'gate'
+            ? 1.0 - smoothstep01(activeTour.phaseProgress) * 0.65
+            : activeTour.phase === 'atrium'
+              ? (1.0 - smoothstep01(activeTour.phaseProgress)) * 0.35
+              : 0.0
+        : 0.38;
+      currentMotionScale = THREE.MathUtils.damp(currentMotionScale, targetMotion, 3.6, delta);
+      vesselGroup.position.y =
+        (Math.sin(elapsed * 0.85) * 0.14 + Math.cos(elapsed * 0.52) * 0.07) * currentMotionScale;
+      vesselGroup.rotation.x = Math.sin(elapsed * 0.62) * 0.0085 * currentMotionScale;
+      vesselGroup.rotation.z = Math.cos(elapsed * 0.74) * 0.0125 * currentMotionScale;
+      cssVesselGroup.position.copy(vesselGroup.position);
+      cssVesselGroup.rotation.copy(vesselGroup.rotation);
+
       const isGateOpen = activeTour ? activeTour.gateOpen : true;
       gateOpenRef.current = isGateOpen;
 
@@ -779,16 +950,20 @@ export function CyberWorld3D({
           : 5.4 + Math.sin(elapsed * 2.0) * 0.6 + scrollVelocity * 2.0;
       }
 
+      atriumSkyLight.visible = !insideRoomPhase || activeRoomIdx === 0;
       atriumSkyLight.color.copy(cSky).lerp(cAccent, currentBreachMix);
       atriumSkyLight.intensity = 5.5 + currentBreachMix * 2.5 + scrollVelocity * 1.4;
 
-      const activeRoomIdx = activeTour?.phase === 'room' ? activeTour.activeRoomIndex : 0;
       const hoveredId = hoveredProjectIdRef.current;
 
       for (let i = 0; i < builtRooms.length; i++) {
         const room = builtRooms[i];
-        const isSelected = activeTour?.phase === 'room' && i === activeRoomIdx;
-        room.roomLight.visible = Math.abs(i - activeRoomIdx) <= 2;
+        const isSelected = insideRoomPhase && i === activeRoomIdx;
+        const nearActiveRoom = Math.abs(i - activeRoomIdx) <= 1;
+        room.anchorGroup.visible = !insideRoomPhase || nearActiveRoom;
+        room.roomLight.visible = insideRoomPhase
+          ? nearActiveRoom
+          : activeTour?.phase === 'atrium' && i <= 1;
         room.roomLight.intensity = isSelected
           ? 5.2 + scrollVelocity * 0.9
           : 2.6 + scrollVelocity * 0.6;
@@ -826,12 +1001,11 @@ export function CyberWorld3D({
           _targetLookAt.set(0, 2.2, -3.0);
         } else if (activeTour.phase === 'drone') {
           const approachT = smoothstep01(activeTour.phaseProgress);
-          _dronePos.set(
-            Math.sin(elapsed * 0.14) * 20,
-            24 + towerHeight * 0.42 + Math.cos(elapsed * 0.22) * 0.9,
-            66 + towerHeight * 0.52,
-          );
-          _droneLook.set(0, Math.max(towerHeight * 0.36, 3.8), 1);
+          const droneX = (isPortrait ? -14 : -42) + Math.sin(elapsed * 0.12) * (isPortrait ? 4 : 9);
+          const droneY = (isPortrait ? 18 : 20) + towerHeight * 0.14 + Math.cos(elapsed * 0.18) * 0.75;
+          const droneZ = (isPortrait ? 188 : 204) + towerHeight * 0.45;
+          _dronePos.set(droneX, droneY, droneZ);
+          _droneLook.set(isPortrait ? 0 : -10, Math.max(towerHeight * 0.25, 3.8), -12);
 
           _gatePos.set(0, 5.4, 38.5);
           _gateLook.set(0, 6.8, 20.5);
@@ -900,7 +1074,11 @@ export function CyberWorld3D({
               if (anchor) {
                 _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
                 const focusShift = sideShift * 0.6;
-                const zoomDist = (interactiveProjectIdRef.current ? 3.85 : 4.25) * aspectScale;
+                const zoomDist = isPortrait
+                  ? portraitWallDist
+                  : interactiveProjectIdRef.current
+                    ? 3.85
+                    : 4.25;
                 _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, focusShift);
                 _frameCamPos.copy(_frameCamLook).addScaledVector(anchor.worldNormal, zoomDist);
                 _frameCamPos.y = anchor.worldPos.y + 0.12;
@@ -933,7 +1111,7 @@ export function CyberWorld3D({
                 const anchor = focusedRoom.wallFrames[frameIdx];
                 if (anchor) {
                   _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                  const zoomDist = 4.55 * aspectScale;
+                  const zoomDist = portraitWallDist;
                   const pushPull = (1 - smoothstep01(activeTour.projectProgress / 0.36)) * 1.3;
 
                   _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
@@ -963,7 +1141,7 @@ export function CyberWorld3D({
                 const anchor = focusedRoom.wallFrames[lastFrameIdx];
                 if (anchor) {
                   _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                  const zoomDist = 4.55 * aspectScale;
+                  const zoomDist = portraitWallDist;
                   _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
                   _frameCamPos.copy(_frameCamLook).addScaledVector(anchor.worldNormal, zoomDist);
                   _frameCamPos.y = anchor.worldPos.y + 0.1;
@@ -988,7 +1166,7 @@ export function CyberWorld3D({
         controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, 4.8, delta);
       }
 
-      const wantOffset = isPortrait && activeTour?.phase === 'room' ? 0.2 : 0;
+      const wantOffset = isPortrait && activeTour?.phase === 'room' ? 0.06 : 0;
       viewOffsetFrac = THREE.MathUtils.damp(viewOffsetFrac, wantOffset, 5, delta);
       if (Math.abs(viewOffsetFrac) > 0.002) {
         const vw = renderer.domElement.clientWidth || 1;
@@ -1015,6 +1193,15 @@ export function CyberWorld3D({
 
         const displayMode = wallDisplayModeRef.current;
         const interactiveId = interactiveProjectIdRef.current;
+        const focusedRoom = builtRooms[activeTour.activeRoomIndex];
+        const focusedFrameAnchor =
+          focusedRoom && focusedRoom.wallFrames.length > 0
+            ? focusedRoom.wallFrames[
+                Math.min(activeTour.activeProjectIndex, focusedRoom.wallFrames.length - 1)
+              ]
+            : null;
+        const focusedLiveProjectId =
+          interactiveId ?? hoveredId ?? focusedFrameAnchor?.projectId ?? null;
 
         for (let i = 0; i < activeWallOverlays.length; i++) {
           const ov = activeWallOverlays[i];
@@ -1023,9 +1210,34 @@ export function CyberWorld3D({
           const facingFront = _toCam.dot(ov.anchor.worldNormal) > 0.25;
           ov.cssObj.visible = facingFront && dist < 24;
 
-          if (ov.iframe && ov.lastMode !== displayMode) {
-            ov.iframe.style.display = displayMode === 'live' ? 'block' : 'none';
-            ov.lastMode = displayMode;
+          const shouldMountLiveIframe = Boolean(
+            ov.iframe &&
+              ov.liveUrl &&
+              displayMode === 'live' &&
+              ov.cssObj.visible &&
+              ov.anchor.projectId === focusedLiveProjectId,
+          );
+
+          if (ov.iframe) {
+            if (shouldMountLiveIframe) {
+              if (ov.iframeLoadedSrc !== ov.liveUrl) {
+                ov.iframe.src = ov.liveUrl;
+                ov.iframeLoadedSrc = ov.liveUrl;
+              }
+              if (ov.lastMode !== 'live') {
+                ov.iframe.style.display = 'block';
+                ov.lastMode = 'live';
+              }
+            } else {
+              if (ov.iframeLoadedSrc) {
+                ov.iframe.src = 'about:blank';
+                ov.iframeLoadedSrc = '';
+              }
+              if (ov.lastMode !== 'thumbnail') {
+                ov.iframe.style.display = 'none';
+                ov.lastMode = 'thumbnail';
+              }
+            }
           }
 
           const isInteractive = Boolean(
@@ -1047,8 +1259,34 @@ export function CyberWorld3D({
       } else if (cssRenderer.domElement.style.display !== 'none') {
         cssRenderer.domElement.style.display = 'none';
         for (let i = 0; i < activeWallOverlays.length; i++) {
-          activeWallOverlays[i].cssObj.visible = false;
+          const ov = activeWallOverlays[i];
+          ov.cssObj.visible = false;
+          if (ov.iframe && ov.iframeLoadedSrc) {
+            ov.iframe.src = 'about:blank';
+            ov.iframeLoadedSrc = '';
+            ov.iframe.style.display = 'none';
+            ov.lastMode = 'thumbnail';
+          }
         }
+      }
+
+      const camSettled =
+        Math.abs(camera.position.x - _targetCamPos.x) < 0.008 &&
+        Math.abs(camera.position.y - _targetCamPos.y) < 0.008 &&
+        Math.abs(camera.position.z - _targetCamPos.z) < 0.008;
+      const canSleepIdle =
+        !isSoftwareGl &&
+        insideRoomPhase &&
+        currentMotionScale < 0.01 &&
+        Math.abs(scrollVelocity) < 0.01 &&
+        Math.abs(rawScrollProgress - smoothScrollProgress) < 0.0004 &&
+        !userDraggingRef.current &&
+        camSettled &&
+        performance.now() - lastInteractionAt > 4500;
+
+      if (canSleepIdle) {
+        isSleeping = true;
+        return;
       }
 
       if (isSoftwareGl) afterDraw(tick);
@@ -1059,6 +1297,7 @@ export function CyberWorld3D({
 
     return () => {
       disposed = true;
+      wakeLoopRef.current = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       clearWallOverlays();
@@ -1067,9 +1306,15 @@ export function CyberWorld3D({
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('pointerdown', markInteraction);
+      renderer.domElement.removeEventListener('pointermove', markInteraction);
+      renderer.domElement.removeEventListener('wheel', markInteraction);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', markInteraction);
       window.removeEventListener('scroll', updateScrollMetrics);
+      window.removeEventListener('scroll', markInteraction);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
 
       island.disposableTextures.forEach((t) => t.dispose());
       if (hq) hq.disposableTextures.forEach((t) => t.dispose());
@@ -1083,6 +1328,7 @@ export function CyberWorld3D({
           else mesh.material.dispose();
         }
       });
+      island.oceanMesh.material.uniforms['mirrorSampler']?.value?.dispose?.();
       envTexture.dispose();
       renderer.dispose();
       if (cssRenderer.domElement.parentNode === container) {

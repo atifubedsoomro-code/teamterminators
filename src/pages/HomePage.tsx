@@ -16,6 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import type { ContactModalDefaults } from '../components/ContactTeamModal';
 import type {
   StudioCameraPreset,
   StudioHoverTarget,
@@ -32,6 +33,7 @@ import {
   getRoomProjectPath,
   resolveRoomAndProjectFromSlugs,
 } from '../lib/roomRoutes';
+import { applyRouteSeo } from '../lib/seo';
 import { buildRoomScrollSegments, evaluateTourScroll } from '../lib/worldScrollTour';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
 import type { PortfolioProject } from '../types';
@@ -42,6 +44,7 @@ interface HomePageProps {
   worldDataReady: boolean;
   onSelectProjectForBreach: (project: PortfolioProject) => void;
   onOpenDeveloperBio?: (developer: DeveloperRoomProfile) => void;
+  onRequestProject?: (defaults?: ContactModalDefaults) => void;
   cameraPreset: StudioCameraPreset;
   onChangeCameraPreset: (preset: StudioCameraPreset) => void;
   wallDisplayMode: WallDisplayMode;
@@ -57,6 +60,7 @@ export function HomePage({
   worldDataReady,
   onSelectProjectForBreach,
   onOpenDeveloperBio,
+  onRequestProject,
   cameraPreset,
   onChangeCameraPreset,
   wallDisplayMode,
@@ -73,6 +77,7 @@ export function HomePage({
   const [scrollProgress, setScrollProgress] = useState(0);
   const [muted, setMuted] = useState(() => cyberAudio.isMuted());
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [mobileCamOpen, setMobileCamOpen] = useState(false);
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
 
   const prevGateOpenRef = useRef(false);
@@ -164,6 +169,7 @@ export function HomePage({
       onChangeInteractiveProjectId(null);
     } else if (tour.phase !== 'room') {
       prevRoomIdxRef.current = -1;
+      setMobileCamOpen(false);
       onChangeInteractiveProjectId(null);
       if (cameraPreset !== 'auto') onChangeCameraPreset('auto');
     }
@@ -342,6 +348,32 @@ export function HomePage({
       ? (activeDeveloper.projects[tour.activeProjectIndex] ?? activeDeveloper.projects[0] ?? null)
       : null;
 
+  useEffect(() => {
+    if (tour.phase === 'room' && activeDeveloper) {
+      if (activeProject) {
+        applyRouteSeo({
+          title: `${activeProject.title} · ${activeDeveloper.fullName} — Team Terminators`,
+          description: `${activeProject.tagline} Built by ${activeDeveloper.fullName} (${activeDeveloper.specialty}).`,
+          path: getRoomProjectPath(activeDeveloper, activeProject),
+        });
+      } else {
+        applyRouteSeo({
+          title: `${activeDeveloper.fullName} · 3D Studio Floor — Team Terminators`,
+          description: `${activeDeveloper.specialty}. Explore ${activeDeveloper.fullName}'s 3D engineering floor and live applications.`,
+          path: getRoomPath(activeDeveloper),
+        });
+      }
+      return;
+    }
+
+    applyRouteSeo({
+      title: 'Team Terminators — Interactive 3D Engineering Portfolio',
+      description:
+        "Explore Team Terminators' interactive 3D engineering yacht studio, live desktop and mobile project previews, case studies, and direct team hiring.",
+      path: '/',
+    });
+  }, [tour.phase, activeDeveloper, activeProject]);
+
   const isWallInteractive = Boolean(
     activeProject && interactiveProjectId === activeProject.id && wallDisplayMode === 'live',
   );
@@ -392,24 +424,24 @@ export function HomePage({
         onJumpToRoomProject={(roomIdx, projIdx = 0) => jumpToRoom(roomIdx, projIdx)}
       />
 
-      {/* Unboxed Editorial Portfolio Intro (leaves 3D building unobstructed) */}
+      {/* Unboxed Editorial Portfolio Intro (bottom-safe on mobile so sky/yacht/sunset stay unobstructed, top-left on desktop) */}
       {showLandingHero && (
         <section
           aria-label="Team Terminators Engineering Portfolio"
-          className="pointer-events-none fixed left-4 top-[calc(var(--nav-h)+1.25rem)] z-20 max-w-md sm:left-6 lg:left-10"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-20 max-md:bg-gradient-to-t max-md:from-[#040710]/85 max-md:via-[#040710]/40 max-md:to-transparent max-md:px-4 max-md:pt-10 max-md:pb-[max(1rem,env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-auto md:left-10 md:top-[calc(var(--nav-h)+1.25rem)] md:max-w-md"
         >
           <p className="font-mono text-[11px] font-semibold tracking-wider text-[#7DD3FC] uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
             {developers.length} {developers.length === 1 ? 'Floor' : 'Floors'} · {totalProjects}{' '}
             Live {totalProjects === 1 ? 'App' : 'Apps'}
           </p>
-          <h1 className="font-display mt-1.5 text-3xl font-bold tracking-tight text-white drop-shadow-[0_3px_14px_rgba(3,7,18,0.92)] sm:text-4xl">
+          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-white drop-shadow-[0_3px_14px_rgba(3,7,18,0.92)] sm:text-4xl">
             Team Terminators
           </h1>
-          <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#E2E8F0] drop-shadow-[0_2px_10px_rgba(3,7,18,0.95)] sm:text-sm">
+          <p className="mt-1.5 hidden max-w-sm text-xs leading-relaxed text-[#E2E8F0] drop-shadow-[0_2px_10px_rgba(3,7,18,0.95)] sm:block sm:text-sm">
             Multi-floor architectural engineering studio showcasing live web apps across desktop and
             mobile viewports.
           </p>
-          <div className="pointer-events-auto mt-4 flex flex-wrap items-center gap-2.5">
+          <div className="pointer-events-auto mt-3 flex flex-wrap items-center gap-2.5 sm:mt-4">
             <button
               type="button"
               onClick={() => jumpToRoom(0, 0)}
@@ -424,6 +456,15 @@ export function HomePage({
             >
               All Projects
             </Link>
+            {onRequestProject && (
+              <button
+                type="button"
+                onClick={() => onRequestProject()}
+                className="cyber-btn-secondary inline-flex items-center px-3.5 py-2 text-xs font-semibold"
+              >
+                Hire Team
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -473,23 +514,24 @@ export function HomePage({
         </div>
       )}
 
-      {/* Collapsible Translucent Bottom Studio Dock */}
-      <div className="pointer-events-auto fixed left-3 top-[calc(var(--nav-h)+0.75rem)] z-30 md:top-auto md:bottom-4 md:left-1/2 md:-translate-x-1/2">
+      {/* Collapsible Translucent Studio Dock (compact non-overlapping top-left on mobile, bottom-center on desktop) */}
+      <div className="pointer-events-auto fixed left-3 top-[calc(var(--nav-h)+0.5rem)] z-30 flex flex-col items-start gap-1.5 md:top-auto md:bottom-4 md:left-1/2 md:-translate-x-1/2 md:items-center">
         {dockCollapsed ? (
           <button
             type="button"
             onClick={() => setDockCollapsed(false)}
             aria-label="Show 3D studio controls"
-            className="glass-studio-card inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/60 hover:text-[#7DD3FC]"
+            className="glass-studio-card inline-flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/60 hover:text-[#7DD3FC]"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-[#38BDF8]" />
-            <span>Studio Controls</span>
+            <span className="hidden sm:inline">Studio Controls</span>
           </button>
         ) : (
-          <div className="glass-studio-card flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center gap-1 rounded-xl p-1.5">
+          <div className="glass-studio-card flex items-center gap-1 rounded-xl p-1">
             {tour.phase === 'room' && (
               <>
-                <div className="flex items-center gap-0.5 border-r border-white/[0.1] pr-1.5">
+                {/* Desktop inline camera presets */}
+                <div className="hidden items-center gap-0.5 border-r border-white/[0.1] pr-1.5 md:flex">
                   {(
                     [
                       { id: 'auto', label: 'Auto', icon: Compass },
@@ -516,13 +558,28 @@ export function HomePage({
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">{label}</span>
+                        <span>{label}</span>
                       </button>
                     );
                   })}
                 </div>
 
-                <div className="hidden items-center gap-0.5 border-r border-white/[0.1] pr-1.5 sm:flex">
+                {/* Mobile compact camera angle popover trigger (avoids top-bar overlap) */}
+                <button
+                  type="button"
+                  onClick={() => setMobileCamOpen((prev) => !prev)}
+                  aria-label="Camera angles"
+                  aria-expanded={mobileCamOpen}
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors md:hidden ${
+                    mobileCamOpen || cameraPreset !== 'auto'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
+                      : 'text-[#CBD5E1] hover:bg-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                </button>
+
+                <div className="hidden items-center gap-0.5 border-r border-white/[0.1] pr-1.5 md:flex">
                   <button
                     type="button"
                     onClick={() => {
@@ -596,7 +653,7 @@ export function HomePage({
               {isTourPlaying ? (
                 <>
                   <Square className="h-3 w-3 fill-current" />
-                  <span>Stop Tour</span>
+                  <span>Stop</span>
                 </>
               ) : (
                 <>
@@ -623,10 +680,46 @@ export function HomePage({
               onClick={() => setDockCollapsed(true)}
               aria-label="Hide studio controls"
               title="Collapse controls (H)"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="hidden h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] transition-colors hover:bg-white/[0.08] hover:text-white md:inline-flex"
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
+          </div>
+        )}
+
+        {/* Mobile camera angle popover (drops down cleanly without touching top-right floor selector) */}
+        {tour.phase === 'room' && mobileCamOpen && !dockCollapsed && (
+          <div className="glass-studio-card flex items-center gap-1 rounded-xl p-1 md:hidden">
+            {(
+              [
+                { id: 'auto', label: 'Auto', icon: Compass },
+                { id: 'gallery', label: 'Room', icon: Monitor },
+                { id: 'screen', label: 'Screen', icon: Globe },
+                { id: 'desk', label: 'Desk', icon: User },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => {
+              const active = cameraPreset === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    cyberAudio.playClick();
+                    onChangeCameraPreset(id);
+                    if (id !== 'screen') onChangeInteractiveProjectId(null);
+                    setMobileCamOpen(false);
+                  }}
+                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
+                      : 'text-[#CBD5E1] hover:bg-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

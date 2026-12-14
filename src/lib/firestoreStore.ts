@@ -1,5 +1,14 @@
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
-import type { PortfolioProject, PublicProfile } from '../types';
+import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
+import type { ClientInquiryInput, PortfolioProject, PublicProfile } from '../types';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 function coerceIsoString(value: unknown): string {
@@ -31,6 +40,14 @@ export async function fetchPublicFirestoreProjects(): Promise<PortfolioProject[]
         screenshots: Array.isArray(data.screenshots) ? (data.screenshots as string[]) : [],
         bulletPoints: Array.isArray(data.bulletPoints) ? (data.bulletPoints as string[]) : [],
         techStack: Array.isArray(data.techStack) ? (data.techStack as string[]) : [],
+        clientName: typeof data.clientName === 'string' ? data.clientName : undefined,
+        impactMetric: typeof data.impactMetric === 'string' ? data.impactMetric : undefined,
+        architectureSummary:
+          typeof data.architectureSummary === 'string' ? data.architectureSummary : undefined,
+        testimonialQuote:
+          typeof data.testimonialQuote === 'string' ? data.testimonialQuote : undefined,
+        testimonialAuthor:
+          typeof data.testimonialAuthor === 'string' ? data.testimonialAuthor : undefined,
         authorUid: String(data.authorUid || ''),
         authorName: String(data.authorName || ''),
         authorRole: String(data.authorRole || ''),
@@ -84,5 +101,31 @@ export async function fetchPublicFirestoreProfiles(): Promise<PublicProfile[]> {
       // Fallback cleanly to primary backend API if offline
     }
     return [];
+  }
+}
+
+export async function submitPublicFirestoreInquiry(
+  inquiryId: string,
+  input: ClientInquiryInput,
+): Promise<void> {
+  try {
+    const safeId = inquiryId.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!safeId) return;
+    await setDoc(doc(db, 'clientInquiries', safeId), {
+      clientName: input.clientName.trim().slice(0, 100),
+      clientEmail: input.clientEmail.trim().toLowerCase().slice(0, 160),
+      company: (input.company || '').trim().slice(0, 100),
+      serviceScope: input.serviceScope,
+      preferredDeveloperId: (input.preferredDeveloperId || '').trim().slice(0, 128),
+      preferredDeveloperName: (input.preferredDeveloperName || '').trim().slice(0, 100),
+      budgetRange: (input.budgetRange || '').trim().slice(0, 80),
+      timeline: (input.timeline || '').trim().slice(0, 80),
+      projectBrief: input.projectBrief.trim().slice(0, 2000),
+      status: 'new',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Primary persistence is server /api/inquiries; silently ignore Firestore errors when offline
   }
 }

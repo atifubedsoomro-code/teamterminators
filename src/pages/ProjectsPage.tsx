@@ -1,23 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Code2, FolderKanban } from 'lucide-react';
+import { Code2, FolderKanban, Send } from 'lucide-react';
+import type { ContactModalDefaults } from '../components/ContactTeamModal';
 import { ProjectCard } from '../components/ProjectCard';
 import { TypewriterText } from '../components/TypewriterText';
 import { useAuth } from '../context/AuthContext';
 import { findRoomForProject, getRoomProjectPath } from '../lib/roomRoutes';
+import { applyRouteSeo } from '../lib/seo';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
 import { PROJECT_CATEGORIES, type PortfolioProject, type ProjectCategory } from '../types';
 
 interface ProjectsPageProps {
   developers: DeveloperRoomProfile[];
   onSelectProjectForBreach: (project: PortfolioProject) => void;
+  onRequestProject?: (defaults?: ContactModalDefaults) => void;
 }
 
-export function ProjectsPage({ developers, onSelectProjectForBreach }: ProjectsPageProps) {
+export function ProjectsPage({
+  developers,
+  onSelectProjectForBreach,
+  onRequestProject,
+}: ProjectsPageProps) {
   const { user } = useAuth();
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<'All' | ProjectCategory>('All');
+
+  useEffect(() => {
+    applyRouteSeo({
+      title: 'Projects & Live Apps — Team Terminators Portfolio',
+      description:
+        'Browse production web applications, 3D spatial experiences, AI tools, and cybersecurity systems built by Team Terminators.',
+      path: '/projects',
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -53,15 +69,31 @@ export function ProjectsPage({ developers, onSelectProjectForBreach }: ProjectsP
           </h1>
         </div>
 
-        {user && (
-          <Link
-            to="/studio"
-            className="cyber-btn-primary inline-flex items-center gap-2 self-start whitespace-nowrap px-5 py-2.5 text-xs font-bold"
-          >
-            <Code2 className="h-4 w-4" />
-            Post Project
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5 self-start">
+          {onRequestProject && (
+            <button
+              type="button"
+              onClick={() =>
+                onRequestProject({
+                  serviceScope: activeCategory === 'All' ? 'Full Team Retainer' : activeCategory,
+                })
+              }
+              className="cyber-btn-secondary inline-flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-semibold"
+            >
+              <Send className="h-3.5 w-3.5 text-[#38BDF8]" />
+              Start a Project
+            </button>
+          )}
+          {user && (
+            <Link
+              to="/studio"
+              className="cyber-btn-primary inline-flex items-center gap-2 whitespace-nowrap px-5 py-2.5 text-xs font-bold"
+            >
+              <Code2 className="h-4 w-4" />
+              Post Project
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Category Filter Tabs */}
@@ -125,12 +157,6 @@ export function ProjectsPage({ developers, onSelectProjectForBreach }: ProjectsP
                 Member Sign In
               </Link>
             )}
-            <Link
-              to="/register"
-              className="cyber-btn-secondary px-5 py-2.5 text-xs font-semibold"
-            >
-              Register
-            </Link>
           </div>
         </div>
       ) : (

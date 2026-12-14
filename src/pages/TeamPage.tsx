@@ -2,21 +2,66 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Box,
+  Cpu,
   Github,
   Globe,
+  Layers,
   Linkedin,
   MapPin,
+  Send,
+  Shield,
   ShieldCheck,
   User,
   Users,
 } from 'lucide-react';
+import type { ContactModalDefaults } from '../components/ContactTeamModal';
 import { TypewriterText } from '../components/TypewriterText';
 import { getRoomPath } from '../lib/roomRoutes';
-import type { PublicProfile } from '../types';
+import { applyRouteSeo } from '../lib/seo';
+import type { InquiryScope, PublicProfile } from '../types';
 
 interface TeamPageProps {
   onInspectDeveloper?: (developerId: string) => void;
+  onRequestProject?: (defaults?: ContactModalDefaults) => void;
 }
+
+const STUDIO_CAPABILITIES: Array<{
+  scope: InquiryScope;
+  title: string;
+  summary: string;
+  deliverables: string;
+  icon: typeof Layers;
+}> = [
+  {
+    scope: 'Web Application',
+    title: 'Full-Stack Web Platforms',
+    summary: 'High-throughput React, TypeScript, and Node.js systems engineered for responsive speed and clean maintainability.',
+    deliverables: 'SaaS Portals · API Design · Real-Time Dashboards',
+    icon: Layers,
+  },
+  {
+    scope: '3D & Spatial',
+    title: '3D Spatial & WebGL Experiences',
+    summary: 'Interactive Three.js product showcases, architectural tours, and hardware-adaptive browser graphics.',
+    deliverables: 'Three.js Scenes · Interactive Showrooms · Shaders',
+    icon: Box,
+  },
+  {
+    scope: 'AI & Automation',
+    title: 'AI Workflows & Smart Tooling',
+    summary: 'Multimodal Gemini integrations, structured automation pipelines, and responsive voice/agent interfaces.',
+    deliverables: 'Gemini SDK · Workflow Agents · Search Grounding',
+    icon: Cpu,
+  },
+  {
+    scope: 'Cybersecurity',
+    title: 'Security & Cloud Architecture',
+    summary: 'Zero-trust RBAC, hardened session management, Firestore rule engineering, and production audits.',
+    deliverables: 'Auth & RBAC · Threat Hardening · Rule Audits',
+    icon: Shield,
+  },
+];
 
 const DEFAULT_LEAD: PublicProfile = {
   id: 'lead-atif-ubed',
@@ -47,10 +92,19 @@ function getInitials(name: string): string {
     .join('');
 }
 
-export function TeamPage({ onInspectDeveloper }: TeamPageProps) {
+export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps) {
   const [lead, setLead] = useState<PublicProfile>(DEFAULT_LEAD);
   const [members, setMembers] = useState<PublicProfile[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    applyRouteSeo({
+      title: 'Engineering Team & Capabilities — Team Terminators',
+      description:
+        'Meet Lead Architect Atif Ubed and the Team Terminators engineering roster. Explore capabilities or start a project.',
+      path: '/team',
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -89,11 +143,23 @@ export function TeamPage({ onInspectDeveloper }: TeamPageProps) {
 
   return (
     <div className="relative z-10 mx-auto max-w-[1440px] px-6 py-14 lg:px-10">
-      <div className="border-b border-white/[0.08] pb-8">
-        <p className="font-mono text-xs text-[#38BDF8] uppercase">Engineering Directory</p>
-        <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          <TypewriterText text="Team Terminators" speedMs={24} triggerOnView />
-        </h1>
+      <div className="flex flex-col justify-between gap-6 border-b border-white/[0.08] pb-8 sm:flex-row sm:items-end">
+        <div>
+          <p className="font-mono text-xs text-[#38BDF8] uppercase">Engineering Directory</p>
+          <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <TypewriterText text="Team Terminators" speedMs={24} triggerOnView />
+          </h1>
+        </div>
+        {onRequestProject && (
+          <button
+            type="button"
+            onClick={() => onRequestProject({ serviceScope: 'Full Team Retainer' })}
+            className="cyber-btn-primary inline-flex items-center gap-2 self-start whitespace-nowrap px-5 py-2.5 text-xs font-bold"
+          >
+            <Send className="h-3.5 w-3.5" />
+            Start a Project
+          </button>
+        )}
       </div>
 
       {/* Lead Developer Card */}
@@ -157,6 +223,22 @@ export function TeamPage({ onInspectDeveloper }: TeamPageProps) {
                   Developer Profile
                 </button>
               )}
+              {onRequestProject && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRequestProject({
+                      preferredDeveloperId: lead.id,
+                      preferredDeveloperName: lead.fullName,
+                      contextLabel: `Project with ${lead.fullName}`,
+                    })
+                  }
+                  className="cyber-btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold"
+                >
+                  <Send className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  Work With {lead.codename}
+                </button>
+              )}
               {lead.github && (
                 <a
                   href={lead.github}
@@ -204,9 +286,6 @@ export function TeamPage({ onInspectDeveloper }: TeamPageProps) {
               Team Members ({members.length})
             </h2>
           </div>
-          <Link to="/register" className="text-xs font-semibold text-[#38BDF8] hover:underline">
-            Apply to Join
-          </Link>
         </div>
 
         {loading ? (
@@ -282,11 +361,80 @@ export function TeamPage({ onInspectDeveloper }: TeamPageProps) {
                       Profile
                     </button>
                   )}
+                  {onRequestProject && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onRequestProject({
+                          preferredDeveloperId: m.id,
+                          preferredDeveloperName: m.fullName,
+                          contextLabel: `Project with ${m.fullName}`,
+                        })
+                      }
+                      aria-label={`Hire or inquire with ${m.fullName}`}
+                      title={`Start project with ${m.fullName}`}
+                      className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
           </div>
         )}
+      </section>
+
+      {/* Studio Capabilities */}
+      <section className="mt-12">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div>
+            <p className="font-mono text-xs text-[#38BDF8] uppercase">What We Build</p>
+            <h2 className="font-display mt-1 text-2xl font-bold text-white">
+              Studio Capabilities
+            </h2>
+          </div>
+          {onRequestProject && (
+            <button
+              type="button"
+              onClick={() => onRequestProject({ serviceScope: 'Full Team Retainer' })}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7DD3FC] hover:text-white"
+            >
+              Request Custom Architecture
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+          {STUDIO_CAPABILITIES.map((cap) => {
+            const Icon = cap.icon;
+            return (
+              <div
+                key={cap.scope}
+                className="glass-studio-card flex flex-col justify-between rounded-2xl p-6"
+              >
+                <div>
+                  <Icon className="h-5 w-5 text-[#38BDF8]" />
+                  <h3 className="font-display mt-3 text-lg font-bold text-white">{cap.title}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#CBD5E1]">{cap.summary}</p>
+                  <p className="mt-3 font-mono text-[11px] text-[#7DD3FC]">{cap.deliverables}</p>
+                </div>
+
+                {onRequestProject && (
+                  <button
+                    type="button"
+                    onClick={() => onRequestProject({ serviceScope: cap.scope })}
+                    className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8] hover:text-white"
+                  >
+                    Inquire about {cap.scope}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* Official Team Guidelines */}

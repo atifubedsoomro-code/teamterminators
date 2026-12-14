@@ -8,6 +8,9 @@ import path from 'path';
 import type {
   ApprovedMemberPublic,
   AuthUser,
+  ClientInquiry,
+  InquiryScope,
+  InquiryStatus,
   MemberRequest,
   PortfolioProject,
   ProjectCategory,
@@ -54,12 +57,24 @@ interface StoredMemberRequest extends MemberRequest {
   passwordHash?: string;
 }
 
+interface StoredSession {
+  id: string;
+  tokenHash: string;
+  uid: string;
+  role: 'admin' | 'member';
+  rememberMe: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
 interface StoreSchema {
   adminCredentialHash: StoredCredentialHash | null;
   adminProfile: PublicProfile;
   projects: PortfolioProject[];
   memberRequests: StoredMemberRequest[];
   approvedMembers: StoredApprovedMember[];
+  inquiries: ClientInquiry[];
+  sessions: StoredSession[];
 }
 
 const VALID_CATEGORIES: Set<ProjectCategory> = new Set([
@@ -69,6 +84,17 @@ const VALID_CATEGORIES: Set<ProjectCategory> = new Set([
   'Cybersecurity',
   'Developer Tools',
 ]);
+
+const VALID_INQUIRY_SCOPES: Set<InquiryScope> = new Set([
+  'Web Application',
+  '3D & Spatial',
+  'AI & Automation',
+  'Cybersecurity',
+  'Developer Tools',
+  'Full Team Retainer',
+]);
+
+const VALID_INQUIRY_STATUSES: Set<InquiryStatus> = new Set(['new', 'reviewed', 'archived']);
 
 function createDefaultAdminProfile(): PublicProfile {
   const now = new Date().toISOString();
@@ -147,6 +173,10 @@ function verifyPlainEnvSecret(input: string, envSecret: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+const SESSION_COOKIE_NAME = 'tt_session';
+const REMEMBER_ME_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+const SESSION_ONLY_TTL_MS = 1000 * 60 * 60 * 24;
+
 interface SessionPayload {
   uid: string;
   email: string;
@@ -156,6 +186,95 @@ interface SessionPayload {
   specialty: string;
   authSource: 'credentials';
   exp: number;
+}
+
+function hashSessionToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+function parseCookies(req: Request): Record<string, string> {
+  const header = req.headers.cookie;
+  if (!header) return {};
+  const out: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isSecureRequest(req: Request): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  return req.secure || forwardedProto === 'https';
+}
+
+function setSessionCookie(
+  req: Request,
+  res: Response,
+  rawToken: string,
+  rememberMe: boolean,
+): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
+    'Path=/',
+    'HttpOnly',
+  ];
+  if (rememberMe) {
+    parts.push(`Max-Age=${Math.floor(REMEMBER_ME_TTL_MS / 1000)}`);
+    parts.push(`Expires=${new Date(Date.now() + REMEMBER_ME_TTL_MS).toUTCString()}`);
+  }
+  if (isSecureRequest(req)) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+  ];
+  if (isSecureRequest(req)) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function verifyCookieMutationCsrf(req: Request): boolean {
+  if (String(req.headers['x-requested-with'] || '').toLowerCase() === 'xmlhttprequest') {
+    return true;
+  }
+  const originHeader = req.headers.origin;
+  if (typeof originHeader === 'string' && originHeader) {
+    try {
+      const originHost = new URL(originHeader).host.toLowerCase();
+      const expectedHost = String(req.get('x-forwarded-host') || req.get('host') || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      if (expectedHost && originHost === expectedHost) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function signSessionToken(user: AuthUser): string {
@@ -216,6 +335,8 @@ function createEmptyStore(): StoreSchema {
     projects: [],
     memberRequests: [],
     approvedMembers: [],
+    inquiries: [],
+    sessions: [],
   };
 }
 
@@ -261,6 +382,8 @@ function loadStore(): StoreSchema {
       projects: Array.isArray(parsed.projects) ? parsed.projects : [],
       memberRequests: Array.isArray(parsed.memberRequests) ? parsed.memberRequests : [],
       approvedMembers: Array.isArray(parsed.approvedMembers) ? parsed.approvedMembers : [],
+      inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
+      sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
     };
   } catch {
     const fallback = createEmptyStore();
@@ -372,9 +495,51 @@ function computeProfileCompletion(profile: PublicProfile): {
 
 interface AuthedRequest extends Request {
   user?: AuthUser;
+  sessionInfo?: {
+    rememberMe: boolean;
+    expiresAt: string | null;
+    rawToken?: string;
+    viaCookie: boolean;
+  };
 }
 
-function buildLiveAuthUser(baseUser: AuthUser): AuthUser | null {
+function pruneExpiredSessions(nowMs = Date.now()): boolean {
+  const before = store.sessions.length;
+  store.sessions = store.sessions
+    .filter((s) => {
+      const exp = Date.parse(s.expiresAt);
+      return Number.isFinite(exp) && exp > nowMs;
+    })
+    .slice(0, 200);
+  return store.sessions.length !== before;
+}
+
+function createPersistentSession(
+  user: AuthUser,
+  rememberMe: boolean,
+): { rawToken: string; expiresAt: string; rememberMe: boolean } {
+  pruneExpiredSessions();
+  const rawToken = `tts_${crypto.randomBytes(32).toString('hex')}`;
+  const ttl = rememberMe ? REMEMBER_ME_TTL_MS : SESSION_ONLY_TTL_MS;
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + ttl).toISOString();
+
+  store.sessions.unshift({
+    id: `sess_${crypto.randomUUID().slice(0, 8)}`,
+    tokenHash: hashSessionToken(rawToken),
+    uid: user.uid,
+    role: user.role,
+    rememberMe,
+    createdAt: now.toISOString(),
+    expiresAt,
+  });
+  store.sessions = store.sessions.slice(0, 200);
+  saveStore(store);
+
+  return { rawToken, expiresAt, rememberMe };
+}
+
+function buildLiveAuthUser(baseUser: Pick<AuthUser, 'uid' | 'role'>): AuthUser | null {
   if (baseUser.role === 'admin' || baseUser.uid === 'lead-atif-ubed') {
     const p = store.adminProfile;
     return {
@@ -402,24 +567,100 @@ function buildLiveAuthUser(baseUser: AuthUser): AuthUser | null {
   };
 }
 
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+function resolveSessionFromRequest(req: Request): {
+  user: AuthUser;
+  rememberMe: boolean;
+  expiresAt: string | null;
+  rawToken: string;
+  viaCookie: boolean;
+  extended: boolean;
+} | null {
   const authHeader = req.headers.authorization || '';
-  if (!authHeader.startsWith('Bearer ')) {
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const cookieToken = parseCookies(req)[SESSION_COOKIE_NAME] || '';
+
+  const token = bearerToken || cookieToken;
+  const viaCookie = !bearerToken && Boolean(cookieToken);
+  if (!token) return null;
+
+  if (token.startsWith('tts_')) {
+    const tokenHash = hashSessionToken(token);
+    const nowMs = Date.now();
+    const session = store.sessions.find((s) => s.tokenHash === tokenHash);
+    if (!session) return null;
+    const expMs = Date.parse(session.expiresAt);
+    if (!Number.isFinite(expMs) || expMs <= nowMs) {
+      pruneExpiredSessions(nowMs);
+      saveStore(store);
+      return null;
+    }
+    const liveUser = buildLiveAuthUser({ uid: session.uid, role: session.role });
+    if (!liveUser) return null;
+
+    let extended = false;
+    // Sliding window extension for Remember-Me sessions once more than 24h has elapsed
+    if (session.rememberMe && expMs - nowMs < REMEMBER_ME_TTL_MS - 1000 * 60 * 60 * 24) {
+      session.expiresAt = new Date(nowMs + REMEMBER_ME_TTL_MS).toISOString();
+      extended = true;
+      saveStore(store);
+    }
+
+    return {
+      user: liveUser,
+      rememberMe: session.rememberMe,
+      expiresAt: session.expiresAt,
+      rawToken: token,
+      viaCookie,
+      extended,
+    };
+  }
+
+  const parsed = verifySessionToken(token);
+  if (!parsed) return null;
+  const liveUser = buildLiveAuthUser(parsed);
+  if (!liveUser) return null;
+  return {
+    user: liveUser,
+    rememberMe: true,
+    expiresAt: null,
+    rawToken: token,
+    viaCookie,
+    extended: false,
+  };
+}
+
+function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+  const resolved = resolveSessionFromRequest(req);
+  if (!resolved) {
+    const cookies = parseCookies(req);
+    if (cookies[SESSION_COOKIE_NAME]) {
+      clearSessionCookie(req, res);
+    }
     res.status(401).json({ error: 'Authentication required.' });
     return;
   }
-  const token = authHeader.slice(7).trim();
-  const parsed = verifySessionToken(token);
-  if (!parsed) {
-    res.status(401).json({ error: 'Invalid or expired session token.' });
+
+  const isMutation =
+    req.method === 'POST' ||
+    req.method === 'PUT' ||
+    req.method === 'PATCH' ||
+    req.method === 'DELETE';
+  if (resolved.viaCookie && isMutation && !verifyCookieMutationCsrf(req)) {
+    res.status(403).json({ error: 'Cross-site request blocked.' });
     return;
   }
-  const liveUser = buildLiveAuthUser(parsed);
-  if (!liveUser) {
-    res.status(401).json({ error: 'Account is inactive or no longer approved.' });
-    return;
+
+  if (resolved.viaCookie && resolved.extended) {
+    setSessionCookie(req, res, resolved.rawToken, resolved.rememberMe);
   }
-  req.user = liveUser;
+
+  req.user = resolved.user;
+  req.sessionInfo = {
+    rememberMe: resolved.rememberMe,
+    expiresAt: resolved.expiresAt,
+    rawToken: resolved.rawToken,
+    viaCookie: resolved.viaCookie,
+  };
   next();
 }
 
@@ -549,6 +790,7 @@ export function createApiApp() {
       return;
     }
 
+    const rememberMe = req.body?.rememberMe !== false;
     store.adminCredentialHash = hashPassword(password);
     saveStore(store);
 
@@ -563,12 +805,15 @@ export function createApiApp() {
       photoURL: p.photoURL,
       authSource: 'credentials',
     };
-    res.json({ token: signSessionToken(user), user });
+    const session = createPersistentSession(user, rememberMe);
+    setSessionCookie(req, res, session.rawToken, rememberMe);
+    res.json({ user, rememberMe: session.rememberMe, expiresAt: session.expiresAt });
   });
 
   app.post('/api/auth/login', (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const rememberMe = req.body?.rememberMe !== false;
     if (!email || !password) {
       res.status(400).json({ error: 'Email and password are required.' });
       return;
@@ -605,7 +850,9 @@ export function createApiApp() {
         photoURL: p.photoURL,
         authSource: 'credentials',
       };
-      res.json({ token: signSessionToken(user), user });
+      const session = createPersistentSession(user, rememberMe);
+      setSessionCookie(req, res, session.rawToken, rememberMe);
+      res.json({ user, rememberMe: session.rememberMe, expiresAt: session.expiresAt });
       return;
     }
 
@@ -633,11 +880,38 @@ export function createApiApp() {
       photoURL: member.photoURL || '',
       authSource: 'credentials',
     };
-    res.json({ token: signSessionToken(user), user });
+    const session = createPersistentSession(user, rememberMe);
+    setSessionCookie(req, res, session.rawToken, rememberMe);
+    res.json({ user, rememberMe: session.rememberMe, expiresAt: session.expiresAt });
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
-    res.json({ user: req.user });
+    res.json({
+      user: req.user,
+      rememberMe: req.sessionInfo?.rememberMe ?? true,
+      expiresAt: req.sessionInfo?.expiresAt ?? null,
+    });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const cookieToken = parseCookies(req)[SESSION_COOKIE_NAME] || '';
+    if (!bearerToken && cookieToken && !verifyCookieMutationCsrf(req)) {
+      res.status(403).json({ error: 'Cross-site request blocked.' });
+      return;
+    }
+    const token = bearerToken || cookieToken;
+    if (token) {
+      const tokenHash = hashSessionToken(token);
+      const prevLen = store.sessions.length;
+      store.sessions = store.sessions.filter((s) => s.tokenHash !== tokenHash);
+      if (store.sessions.length !== prevLen) {
+        saveStore(store);
+      }
+    }
+    clearSessionCookie(req, res);
+    res.json({ loggedOut: true });
   });
 
   // --- Profile Completion & Settings ---
@@ -817,7 +1091,6 @@ export function createApiApp() {
 
     saveStore(store);
     res.json({
-      token: signSessionToken(freshUser),
       user: freshUser,
       profile: updatedProfile,
       ...computeProfileCompletion(updatedProfile),
@@ -903,6 +1176,22 @@ export function createApiApp() {
     const bulletPointsRaw: unknown[] = Array.isArray(req.body?.bulletPoints) ? req.body.bulletPoints : [];
     const techStackRaw: unknown[] = Array.isArray(req.body?.techStack) ? req.body.techStack : [];
     const featuredReq = Boolean(req.body?.featured);
+    const clientName =
+      typeof req.body?.clientName === 'string' ? req.body.clientName.trim().slice(0, 100) : '';
+    const impactMetric =
+      typeof req.body?.impactMetric === 'string' ? req.body.impactMetric.trim().slice(0, 120) : '';
+    const architectureSummary =
+      typeof req.body?.architectureSummary === 'string'
+        ? req.body.architectureSummary.trim().slice(0, 1200)
+        : '';
+    const testimonialQuote =
+      typeof req.body?.testimonialQuote === 'string'
+        ? req.body.testimonialQuote.trim().slice(0, 600)
+        : '';
+    const testimonialAuthor =
+      typeof req.body?.testimonialAuthor === 'string'
+        ? req.body.testimonialAuthor.trim().slice(0, 120)
+        : '';
 
     if (title.length < 2 || title.length > 120) {
       res.status(400).json({ error: 'Title must be 2-120 characters.' });
@@ -959,6 +1248,11 @@ export function createApiApp() {
       screenshots,
       bulletPoints,
       techStack: techStack.length > 0 ? techStack : ['Web Application'],
+      ...(clientName ? { clientName } : {}),
+      ...(impactMetric ? { impactMetric } : {}),
+      ...(architectureSummary ? { architectureSummary } : {}),
+      ...(testimonialQuote ? { testimonialQuote } : {}),
+      ...(testimonialAuthor ? { testimonialAuthor } : {}),
       authorUid: user.uid,
       authorName: user.fullName,
       authorRole: user.specialty,
@@ -988,19 +1282,43 @@ export function createApiApp() {
     if (typeof req.body?.featured === 'boolean' && user.role === 'admin') {
       updates.featured = req.body.featured;
     }
-    if (typeof req.body?.title === 'string' && req.body.title.trim().length >= 2) {
-      updates.title = req.body.title.trim().slice(0, 120);
+    if (typeof req.body?.title === 'string') {
+      const nextTitle = req.body.title.trim();
+      if (nextTitle.length < 2 || nextTitle.length > 120) {
+        res.status(400).json({ error: 'Title must be 2-120 characters.' });
+        return;
+      }
+      updates.title = nextTitle;
     }
-    if (typeof req.body?.tagline === 'string' && req.body.tagline.trim().length >= 4) {
-      updates.tagline = req.body.tagline.trim().slice(0, 200);
+    if (typeof req.body?.tagline === 'string') {
+      const nextTagline = req.body.tagline.trim();
+      if (nextTagline.length < 4 || nextTagline.length > 200) {
+        res.status(400).json({ error: 'Tagline must be 4-200 characters.' });
+        return;
+      }
+      updates.tagline = nextTagline;
     }
-    if (typeof req.body?.description === 'string' && req.body.description.trim().length >= 10) {
-      updates.description = req.body.description.trim().slice(0, 4000);
+    if (typeof req.body?.description === 'string') {
+      const nextDesc = req.body.description.trim();
+      if (nextDesc.length < 10 || nextDesc.length > 4000) {
+        res.status(400).json({ error: 'Description must be 10-4000 characters.' });
+        return;
+      }
+      updates.description = nextDesc;
     }
-    if (typeof req.body?.liveUrl === 'string' && isSafeHttpUrl(req.body.liveUrl.trim())) {
-      updates.liveUrl = req.body.liveUrl.trim().slice(0, 500);
+    if (typeof req.body?.liveUrl === 'string') {
+      const nextUrl = req.body.liveUrl.trim();
+      if (!isSafeHttpUrl(nextUrl) || nextUrl.length > 500) {
+        res.status(400).json({ error: 'Live URL must be a valid http:// or https:// address.' });
+        return;
+      }
+      updates.liveUrl = nextUrl;
     }
-    if (VALID_CATEGORIES.has(req.body?.category)) {
+    if (req.body?.category !== undefined) {
+      if (!VALID_CATEGORIES.has(req.body.category)) {
+        res.status(400).json({ error: 'Invalid project category.' });
+        return;
+      }
       updates.category = req.body.category;
     }
     if (Array.isArray(req.body?.screenshots)) {
@@ -1009,6 +1327,41 @@ export function createApiApp() {
         .map((s: string) => s.trim())
         .filter((s: string) => s.length > 0 && isSafeScreenshotUrl(s))
         .slice(0, 6);
+    }
+    if (Array.isArray(req.body?.bulletPoints)) {
+      const nextBullets = req.body.bulletPoints
+        .filter((b: unknown): b is string => typeof b === 'string')
+        .map((b: string) => b.trim())
+        .filter((b: string) => b.length > 0 && b.length <= 240)
+        .slice(0, 8);
+      if (nextBullets.length === 0) {
+        res.status(400).json({ error: 'Please include at least one highlight bullet point.' });
+        return;
+      }
+      updates.bulletPoints = nextBullets;
+    }
+    if (Array.isArray(req.body?.techStack)) {
+      const nextStack = req.body.techStack
+        .filter((t: unknown): t is string => typeof t === 'string')
+        .map((t: string) => t.trim())
+        .filter((t: string) => t.length > 0 && t.length <= 40)
+        .slice(0, 8);
+      updates.techStack = nextStack.length > 0 ? nextStack : ['Web Application'];
+    }
+    if (typeof req.body?.clientName === 'string') {
+      updates.clientName = req.body.clientName.trim().slice(0, 100) || undefined;
+    }
+    if (typeof req.body?.impactMetric === 'string') {
+      updates.impactMetric = req.body.impactMetric.trim().slice(0, 120) || undefined;
+    }
+    if (typeof req.body?.architectureSummary === 'string') {
+      updates.architectureSummary = req.body.architectureSummary.trim().slice(0, 1200) || undefined;
+    }
+    if (typeof req.body?.testimonialQuote === 'string') {
+      updates.testimonialQuote = req.body.testimonialQuote.trim().slice(0, 600) || undefined;
+    }
+    if (typeof req.body?.testimonialAuthor === 'string') {
+      updates.testimonialAuthor = req.body.testimonialAuthor.trim().slice(0, 120) || undefined;
     }
     updates.updatedAt = new Date().toISOString();
 
@@ -1141,11 +1494,77 @@ export function createApiApp() {
     });
   });
 
+  // --- Client Project Inquiry Route (Public -> Admin) ---
+  app.post('/api/inquiries', (req, res) => {
+    const clientName =
+      typeof req.body?.clientName === 'string' ? req.body.clientName.trim() : '';
+    const clientEmail =
+      typeof req.body?.clientEmail === 'string' ? req.body.clientEmail.trim().toLowerCase() : '';
+    const company =
+      typeof req.body?.company === 'string' ? req.body.company.trim().slice(0, 100) : '';
+    const serviceScope = req.body?.serviceScope as InquiryScope;
+    const preferredDeveloperId =
+      typeof req.body?.preferredDeveloperId === 'string'
+        ? req.body.preferredDeveloperId.trim().slice(0, 128)
+        : '';
+    const preferredDeveloperName =
+      typeof req.body?.preferredDeveloperName === 'string'
+        ? req.body.preferredDeveloperName.trim().slice(0, 100)
+        : '';
+    const budgetRange =
+      typeof req.body?.budgetRange === 'string' ? req.body.budgetRange.trim().slice(0, 80) : '';
+    const timeline =
+      typeof req.body?.timeline === 'string' ? req.body.timeline.trim().slice(0, 80) : '';
+    const projectBrief =
+      typeof req.body?.projectBrief === 'string' ? req.body.projectBrief.trim() : '';
+
+    if (clientName.length < 2 || clientName.length > 100) {
+      res.status(400).json({ error: 'Your name must be 2-100 characters.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail) || clientEmail.length > 160) {
+      res.status(400).json({ error: 'Please provide a valid work email address.' });
+      return;
+    }
+    if (!VALID_INQUIRY_SCOPES.has(serviceScope)) {
+      res.status(400).json({ error: 'Please select a valid service scope.' });
+      return;
+    }
+    if (projectBrief.length < 15 || projectBrief.length > 2000) {
+      res.status(400).json({ error: 'Project brief must be 15-2000 characters.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const inquiry: ClientInquiry = {
+      id: `inq_${crypto.randomUUID().slice(0, 8)}`,
+      clientName,
+      clientEmail,
+      ...(company ? { company } : {}),
+      serviceScope,
+      ...(preferredDeveloperId ? { preferredDeveloperId } : {}),
+      ...(preferredDeveloperName ? { preferredDeveloperName } : {}),
+      ...(budgetRange ? { budgetRange } : {}),
+      ...(timeline ? { timeline } : {}),
+      projectBrief,
+      status: 'new',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    store.inquiries.unshift(inquiry);
+    store.inquiries = store.inquiries.slice(0, 250);
+    saveStore(store);
+
+    res.status(201).json({ inquiry });
+  });
+
   // --- Admin Routes ---
   app.get('/api/admin/overview', requireAdmin, (_req, res) => {
     res.json({
       requests: store.memberRequests.map(stripRequestSecrets),
       members: store.approvedMembers.map(stripMemberSecrets),
+      inquiries: store.inquiries,
     });
   });
 
@@ -1281,8 +1700,40 @@ export function createApiApp() {
     }
     store.approvedMembers[idx].status = status;
     store.approvedMembers[idx].updatedAt = new Date().toISOString();
+    if (status === 'revoked') {
+      const revokedId = store.approvedMembers[idx].id;
+      store.sessions = store.sessions.filter((s) => s.uid !== revokedId);
+    }
     saveStore(store);
     res.json({ member: stripMemberSecrets(store.approvedMembers[idx]) });
+  });
+
+  app.patch('/api/admin/inquiries/:id', requireAdmin, (req, res) => {
+    const idx = store.inquiries.findIndex((i) => i.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Client inquiry not found.' });
+      return;
+    }
+    const status = req.body?.status as InquiryStatus;
+    if (!VALID_INQUIRY_STATUSES.has(status)) {
+      res.status(400).json({ error: 'Invalid inquiry status.' });
+      return;
+    }
+    store.inquiries[idx].status = status;
+    store.inquiries[idx].updatedAt = new Date().toISOString();
+    saveStore(store);
+    res.json({ inquiry: store.inquiries[idx] });
+  });
+
+  app.delete('/api/admin/inquiries/:id', requireAdmin, (req, res) => {
+    const idx = store.inquiries.findIndex((i) => i.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Client inquiry not found.' });
+      return;
+    }
+    store.inquiries.splice(idx, 1);
+    saveStore(store);
+    res.json({ deleted: true });
   });
 
   // --- Natural Male Voiceover TTS Route for Guided Office Tour ---

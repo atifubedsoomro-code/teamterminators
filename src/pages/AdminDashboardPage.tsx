@@ -1,17 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Check,
   Copy,
   ExternalLink,
+  Eye,
   LogOut,
   Mail,
+  Pencil,
+  Plus,
+  Search,
   ShieldAlert,
   Star,
   Trash2,
+  UserCog,
   X,
 } from 'lucide-react';
+import { ProjectInspectorModal } from '../components/ProjectInspectorModal';
 import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../lib/apiClient';
+import { fetchPublicFirestoreProjects } from '../lib/firestoreStore';
 import type {
   ApprovalEmailDispatch,
   ApprovedMemberPublic,
@@ -19,8 +27,16 @@ import type {
   PortfolioProject,
 } from '../types';
 
-export function AdminDashboardPage() {
-  const { user, token, logout } = useAuth();
+type AdminTab = 'projects' | 'requests' | 'team';
+
+interface AdminDashboardPageProps {
+  onDataUpdated?: () => void;
+}
+
+export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
+  const { user, authReady, logout } = useAuth();
+  const [activeTab, setActiveTab] = useState<AdminTab>('projects');
+  const [searchQuery, setSearchQuery] = useState('');
   const [requests, setRequests] = useState<MemberRequest[]>([]);
   const [members, setMembers] = useState<ApprovedMemberPublic[]>([]);
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
@@ -29,16 +45,16 @@ export function AdminDashboardPage() {
   const [dispatchInfo, setDispatchInfo] = useState<ApprovalEmailDispatch | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  const [previewProject, setPreviewProject] = useState<PortfolioProject | null>(null);
 
   const loadData = useCallback(async () => {
-    if (!token) return;
+    if (user?.role !== 'admin') return;
     setLoading(true);
     try {
-      const [ovRes, projRes] = await Promise.all([
-        fetch('/api/admin/overview', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/projects'),
+      const [ovRes, projRes, fsProjects] = await Promise.all([
+        apiFetch('/api/admin/overview'),
+        apiFetch('/api/projects'),
+        fetchPublicFirestoreProjects(),
       ]);
       if (ovRes.ok) {
         const ovData = (await ovRes.json()) as {
@@ -48,31 +64,38 @@ export function AdminDashboardPage() {
         setRequests(ovData.requests || []);
         setMembers(ovData.members || []);
       }
+      const mergedMap = new Map<string, PortfolioProject>();
+      for (const p of fsProjects) mergedMap.set(p.id, p);
       if (projRes.ok) {
         const projData = (await projRes.json()) as { projects: PortfolioProject[] };
-        setProjects(projData.projects || []);
+        for (const p of projData.projects || []) mergedMap.set(p.id, p);
       }
+      setProjects(
+        Array.from(mergedMap.values()).sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        ),
+      );
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [user]);
 
   useEffect(() => {
-    if (user?.role === 'admin' && token) {
+    if (!authReady) return;
+    if (user?.role === 'admin') {
       void loadData();
     } else {
       setLoading(false);
     }
-  }, [user, token, loadData]);
+  }, [authReady, user, loadData]);
 
   async function handleApprove(requestId: string) {
-    if (!token) return;
+    if (user?.role !== 'admin') return;
     setError('');
     setBusyId(requestId);
     try {
-      const resp = await fetch(`/api/admin/requests/${requestId}/approve`, {
+      const resp = await apiFetch(`/api/admin/requests/${requestId}/approve`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
       });
       const data = (await resp.json()) as ApprovalEmailDispatch & { error?: string };
       if (!resp.ok) {
@@ -82,19 +105,19 @@ export function AdminDashboardPage() {
       setDispatchInfo(data);
       setCopied(false);
       await loadData();
+      onDataUpdated?.();
     } finally {
       setBusyId(null);
     }
   }
 
   async function handleReject(requestId: string) {
-    if (!token) return;
+    if (user?.role !== 'admin') return;
     setError('');
     setBusyId(requestId);
     try {
-      const resp = await fetch(`/api/admin/requests/${requestId}/reject`, {
+      const resp = await apiFetch(`/api/admin/requests/${requestId}/reject`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!resp.ok) {
         const d = (await resp.json()) as { error?: string };
@@ -108,44 +131,44 @@ export function AdminDashboardPage() {
   }
 
   async function handleToggleMemberStatus(member: ApprovedMemberPublic) {
-    if (!token) return;
+    if (user?.role !== 'admin') return;
     const nextStatus = member.status === 'active' ? 'revoked' : 'active';
-    const resp = await fetch(`/api/admin/members/${member.id}/status`, {
+    const resp = await apiFetch(`/api/admin/members/${member.id}/status`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ status: nextStatus }),
     });
     if (resp.ok) {
       await loadData();
+      onDataUpdated?.();
     }
   }
 
   async function handleToggleFeatured(project: PortfolioProject) {
-    if (!token) return;
-    const resp = await fetch(`/api/projects/${project.id}`, {
+    if (user?.role !== 'admin') return;
+    const resp = await apiFetch(`/api/projects/${project.id}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ featured: !project.featured }),
     });
     if (resp.ok) {
       await loadData();
+      onDataUpdated?.();
     }
   }
 
   async function handleDeleteProject(projectId: string) {
-    if (!token) return;
-    const resp = await fetch(`/api/projects/${projectId}`, {
+    if (user?.role !== 'admin') return;
+    const resp = await apiFetch(`/api/projects/${projectId}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
     });
     if (resp.ok) {
       await loadData();
+      onDataUpdated?.();
     }
   }
 
@@ -156,20 +179,69 @@ export function AdminDashboardPage() {
     window.setTimeout(() => setCopied(false), 2500);
   }
 
+  const pendingRequests = useMemo(
+    () => requests.filter((r) => r.status === 'pending'),
+    [requests],
+  );
+
+  const query = searchQuery.trim().toLowerCase();
+
+  const filteredProjects = useMemo(() => {
+    if (!query) return projects;
+    return projects.filter(
+      (p) =>
+        p.title.toLowerCase().includes(query) ||
+        p.category.toLowerCase().includes(query) ||
+        p.authorName.toLowerCase().includes(query),
+    );
+  }, [projects, query]);
+
+  const filteredRequests = useMemo(() => {
+    if (!query) return pendingRequests;
+    return pendingRequests.filter(
+      (r) =>
+        r.fullName.toLowerCase().includes(query) ||
+        r.email.toLowerCase().includes(query) ||
+        r.specialty.toLowerCase().includes(query),
+    );
+  }, [pendingRequests, query]);
+
+  const filteredMembers = useMemo(() => {
+    if (!query) return members;
+    return members.filter(
+      (m) =>
+        m.fullName.toLowerCase().includes(query) ||
+        m.email.toLowerCase().includes(query) ||
+        m.specialty.toLowerCase().includes(query),
+    );
+  }, [members, query]);
+
+  if (!authReady) {
+    return (
+      <div className="relative z-10 mx-auto max-w-2xl px-6 py-20">
+        <div className="glass-studio-card rounded-3xl p-8 text-sm text-[#9FB0CA]">
+          Restoring your session...
+        </div>
+      </div>
+    );
+  }
+
   if (!user || user.role !== 'admin') {
     return (
       <div className="relative z-10 mx-auto max-w-2xl px-6 py-20">
-        <div className="rounded-2xl border border-[#FF2A6D]/50 bg-[#151E31] p-8 shadow-xl">
-          <div className="flex items-center gap-3 text-[#FF2A6D]">
+        <div className="glass-studio-card rounded-3xl border-[#F43F5E]/35 p-8">
+          <div className="flex items-center gap-3 text-[#FB7185]">
             <ShieldAlert className="h-6 w-6" />
-            <h1 className="font-display text-2xl font-bold">Lead Admin Clearance Required</h1>
+            <h1 className="font-display text-2xl font-bold text-[#F8FAFC]">
+              Lead Admin Clearance Required
+            </h1>
           </div>
           <p className="mt-3 text-sm text-[#CBD5E1]">
             This console is restricted to the Team Terminators Lead Admin.
           </p>
           <Link
             to="/login"
-            className="cyber-btn-primary mt-6 inline-flex px-5 py-2.5 text-xs font-bold"
+            className="cyber-btn-primary mt-6 inline-flex rounded-full px-5 py-2.5 text-xs font-bold"
           >
             Sign In as Admin
           </Link>
@@ -178,39 +250,41 @@ export function AdminDashboardPage() {
     );
   }
 
-  const pendingRequests = requests.filter((r) => r.status === 'pending');
-
   return (
-    <div className="relative z-10 mx-auto max-w-[1440px] px-6 py-12 lg:px-10">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-[#263552] pb-8 sm:flex-row sm:items-center">
-        <div>
-          <p className="font-mono text-xs text-[#00F0FF] uppercase">Team Lead Console</p>
-          <h1 className="font-display mt-1 text-3xl font-bold text-[#F8FAFC]">
-            Team Approvals &amp; Portfolio Management
+    <div className="relative z-10 mx-auto max-w-[1160px] px-4 py-8 sm:px-6">
+      {/* Floating Rounded Transparent Header */}
+      <div className="glass-studio-card flex flex-col justify-between gap-4 rounded-3xl px-6 py-5 sm:flex-row sm:items-center sm:px-8">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-xs text-[#9FB0CA]">
+            <span className="text-[#38BDF8]">Admin Console</span>
+            <span aria-hidden="true">·</span>
+            <span className="truncate font-mono">{user.email}</span>
+          </div>
+          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-[#F8FAFC] sm:text-3xl">
+            Portfolio &amp; Team Management
           </h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
-            Signed in as <span className="font-mono text-[#F8FAFC]">{user.email}</span>
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             to="/studio?tab=profile"
-            className="cyber-btn-secondary whitespace-nowrap px-4 py-2.5 text-xs font-semibold"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.14] bg-white/[0.05] px-4 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/50 hover:text-white"
           >
-            Edit My Profile
+            <UserCog className="h-3.5 w-3.5 text-[#38BDF8]" />
+            Profile
           </Link>
           <Link
             to="/studio"
-            className="cyber-btn-primary whitespace-nowrap px-4 py-2.5 text-xs font-bold"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#38BDF8] to-[#818CF8] px-4 text-xs font-bold text-[#050814] shadow-[0_6px_20px_rgba(56,189,248,0.25)] transition-all hover:brightness-110"
           >
-            Post Project
+            <Plus className="h-3.5 w-3.5" />
+            New Project
           </Link>
           <button
             type="button"
             onClick={() => void logout()}
-            className="cyber-btn-danger inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2.5 text-xs font-semibold"
+            aria-label="Sign Out"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F43F5E]/35 bg-[#F43F5E]/10 px-4 text-xs font-medium text-[#FDA4AF] transition-colors hover:bg-[#F43F5E]/20 hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
@@ -221,7 +295,7 @@ export function AdminDashboardPage() {
       {error && (
         <div
           role="alert"
-          className="mt-6 rounded-xl border border-[#FF2A6D]/60 bg-[#FF2A6D]/15 px-4 py-3 text-xs font-medium text-[#FDA4AF]"
+          className="mt-5 rounded-2xl border border-[#F43F5E]/50 bg-[#F43F5E]/15 px-5 py-3 text-xs font-medium text-[#FDA4AF] backdrop-blur-xl"
         >
           {error}
         </div>
@@ -229,172 +303,337 @@ export function AdminDashboardPage() {
 
       {/* Email Dispatch Confirmation Drawer */}
       {dispatchInfo && (
-        <div className="mt-8 rounded-2xl border border-[#B8FF00]/60 bg-[#151E31] p-6 shadow-xl">
+        <div className="glass-studio-card mt-5 rounded-3xl border-[#34D399]/35 p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div>
-              <p className="font-mono text-xs font-semibold text-[#B8FF00] uppercase">
+              <p className="font-mono text-xs font-semibold text-[#34D399]">
                 {dispatchInfo.emailDispatchedVia === 'smtp'
-                  ? 'Member Approved · Email Delivered via SMTP'
-                  : 'Member Approved · Ready to Dispatch Email'}
+                  ? 'Member Approved · Email Delivered'
+                  : 'Member Approved · Dispatch Ready'}
               </p>
-              <h2 className="font-display mt-1 text-xl font-bold text-[#F8FAFC]">
-                Onboarding Guidelines for {dispatchInfo.member.fullName}
+              <h2 className="font-display mt-1 text-lg font-bold text-[#F8FAFC]">
+                Onboarding Packet for {dispatchInfo.member.fullName}
               </h2>
-              <p className="mt-2 font-mono text-xs text-[#CBD5E1]">
-                Email: <span className="text-[#00F0FF]">{dispatchInfo.member.email}</span> ·{' '}
+              <p className="mt-1 font-mono text-xs text-[#9FB0CA]">
+                {dispatchInfo.member.email} ·{' '}
                 {dispatchInfo.usesApplicantPassword
-                  ? 'Member activates using their chosen registration password'
-                  : 'Member account activated'}
+                  ? 'Uses registration password'
+                  : 'Account activated'}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <a
                 href={dispatchInfo.mailtoUrl}
-                className="cyber-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-bold"
+                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#38BDF8] to-[#818CF8] px-3.5 text-xs font-bold text-[#050814]"
               >
                 <Mail className="h-3.5 w-3.5" />
-                Send via Email Client
+                Send Email
               </a>
               <button
                 type="button"
                 onClick={() => void handleCopyDispatch()}
-                className="cyber-btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-semibold"
+                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.14] bg-white/[0.06] px-3.5 text-xs font-medium text-[#E2E8F0] hover:border-[#38BDF8]/50"
               >
                 <Copy className="h-3.5 w-3.5" />
-                {copied ? 'Copied' : 'Copy Email Packet'}
+                {copied ? 'Copied' : 'Copy'}
               </button>
               <button
                 type="button"
                 onClick={() => setDispatchInfo(null)}
                 aria-label="Close dispatch summary"
-                className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#94A3B8] hover:text-white"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.05] text-[#9FB0CA] hover:text-white"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
 
-          <pre className="mt-4 max-h-56 overflow-y-auto rounded-xl border border-[#2A3B5E] bg-[#0F172A] p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-[#CBD5E1]">
+          <pre className="mt-4 max-h-48 overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#060A13]/60 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-[#CBD5E1]">
             {dispatchInfo.emailBody}
           </pre>
         </div>
       )}
 
-      {/* Pending Registration Queue */}
-      <section className="mt-10">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-xl font-bold text-[#F8FAFC]">
-            Pending Member Requests ({pendingRequests.length})
-          </h2>
+      {/* Minimal Floating Filter & Segmented Switcher */}
+      <div className="mt-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div
+          className="inline-flex w-fit items-center gap-1 rounded-full border border-white/[0.12] bg-[#070C18]/50 p-1 backdrop-blur-xl"
+          role="tablist"
+          aria-label="Admin sections"
+        >
+          {(
+            [
+              { id: 'projects', label: 'Projects', count: projects.length },
+              { id: 'requests', label: 'Requests', count: pendingRequests.length },
+              { id: 'team', label: 'Team', count: members.length },
+            ] as const
+          ).map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition-all duration-150 ${
+                  active
+                    ? 'bg-white/[0.14] text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                    : 'text-[#9FB0CA] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    active ? 'text-[#38BDF8]' : 'text-[#64748B]'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#7D90AD]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={`Search ${activeTab}...`}
+            aria-label={`Search ${activeTab}`}
+            className="h-10 w-full rounded-full border border-white/[0.12] bg-[#070C18]/50 pr-4 pl-9 text-xs text-[#F8FAFC] placeholder-[#7D90AD] backdrop-blur-xl focus:border-[#38BDF8]/60 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Main Floating Rounded Translucent Surface */}
+      <div className="glass-studio-card mt-4 overflow-hidden rounded-3xl">
         {loading ? (
-          <div className="mt-4 h-32 rounded-2xl border border-[#314468] bg-[#151E31]" />
-        ) : pendingRequests.length === 0 ? (
-          <div className="mt-4 rounded-2xl border border-[#314468] bg-[#151E31] p-8 text-sm text-[#CBD5E1]">
-            No pending registration requests right now.
+          <div className="space-y-3 p-6">
+            <div className="h-10 animate-pulse rounded-2xl bg-white/[0.04]" />
+            <div className="h-10 animate-pulse rounded-2xl bg-white/[0.04]" />
+            <div className="h-10 animate-pulse rounded-2xl bg-white/[0.04]" />
           </div>
-        ) : (
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {pendingRequests.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-col justify-between rounded-2xl border border-[#314468] bg-[#151E31] p-6 shadow-md"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8]">
-                    <span className="font-mono text-[#00F0FF]">{req.codename}</span>
-                    <span>{req.specialty}</span>
-                  </div>
-                  <h3 className="font-display mt-1 text-lg font-bold text-[#F8FAFC]">
-                    {req.fullName}
-                  </h3>
-                  <p className="font-mono text-xs text-[#CBD5E1]">{req.email}</p>
-                  <p className="mt-3 text-sm leading-relaxed text-[#CBD5E1]">{req.motivation}</p>
-                  {req.portfolioUrl && (
-                    <a
-                      href={req.portfolioUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-3 inline-flex items-center gap-1 text-xs text-[#00F0FF] hover:underline"
+        ) : activeTab === 'projects' ? (
+          filteredProjects.length === 0 ? (
+            <div className="p-10 text-center">
+              <p className="text-sm text-[#CBD5E1]">
+                {query
+                  ? 'No projects match your search.'
+                  : 'No portfolio projects published yet.'}
+              </p>
+              {!query && (
+                <Link
+                  to="/studio"
+                  className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#38BDF8] to-[#818CF8] px-4 text-xs font-bold text-[#050814]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Publish First Project
+                </Link>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/[0.08] text-[11px] font-medium text-[#7D90AD]">
+                  <tr>
+                    <th className="px-6 py-3.5 font-medium">Project</th>
+                    <th className="px-4 py-3.5 font-medium">Author</th>
+                    <th className="px-4 py-3.5 font-medium">Visibility</th>
+                    <th className="px-6 py-3.5 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {filteredProjects.map((p) => (
+                    <tr
+                      key={p.id}
+                      className="transition-colors hover:bg-white/[0.03]"
                     >
-                      View Applicant Portfolio
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
+                      <td className="px-6 py-3.5">
+                        <Link
+                          to={`/projects/${p.id}`}
+                          className="font-display text-sm font-semibold text-[#F8FAFC] hover:text-[#38BDF8]"
+                        >
+                          {p.title}
+                        </Link>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#7D90AD]">
+                          <span className="text-[#38BDF8]">{p.category}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="max-w-[240px] truncate font-mono">{p.liveUrl}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-[#CBD5E1]">{p.authorName}</td>
+                      <td className="px-4 py-3.5 font-mono text-[11px]">
+                        {p.featured ? (
+                          <span className="text-[#34D399]">Featured</span>
+                        ) : (
+                          <span className="text-[#7D90AD]">Standard</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewProject(p)}
+                            title="Inspect live desktop & mobile preview"
+                            className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.05] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/50 hover:text-white"
+                          >
+                            <Eye className="h-3 w-3 text-[#38BDF8]" />
+                            View
+                          </button>
+                          <a
+                            href={p.liveUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${p.title} live website`}
+                            title="Open live site in new tab"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.05] text-[#CBD5E1] transition-colors hover:border-[#38BDF8]/50 hover:text-[#38BDF8]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                          <Link
+                            to={`/studio?edit=${encodeURIComponent(p.id)}`}
+                            className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.05] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/50 hover:text-white"
+                          >
+                            <Pencil className="h-3 w-3 text-[#38BDF8]" />
+                            Edit
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleFeatured(p)}
+                            className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.05] px-3 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-white/25 hover:text-white"
+                          >
+                            <Star
+                              className={`h-3 w-3 ${
+                                p.featured ? 'fill-[#34D399] text-[#34D399]' : ''
+                              }`}
+                            />
+                            {p.featured ? 'Unfeature' : 'Feature'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteProject(p.id)}
+                            aria-label={`Delete ${p.title}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#F43F5E]/30 bg-[#F43F5E]/10 text-[#FDA4AF] transition-colors hover:bg-[#F43F5E]/25 hover:text-white"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : activeTab === 'requests' ? (
+          filteredRequests.length === 0 ? (
+            <div className="p-10 text-center text-sm text-[#9FB0CA]">
+              {query
+                ? 'No pending requests match your search.'
+                : 'No pending registration requests right now.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {filteredRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-col justify-between gap-4 p-6 transition-colors hover:bg-white/[0.02] sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#9FB0CA]">
+                      <span className="font-display text-base font-bold text-[#F8FAFC]">
+                        {req.fullName}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#38BDF8]">{req.specialty}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono text-[#7D90AD]">{req.email}</span>
+                    </div>
+                    <p className="max-w-2xl text-xs leading-relaxed text-[#CBD5E1]">
+                      {req.motivation}
+                    </p>
+                    {req.portfolioUrl && (
+                      <a
+                        href={req.portfolioUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#7DD3FC] hover:underline"
+                      >
+                        Applicant Portfolio
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId === req.id}
+                      onClick={() => void handleApprove(req.id)}
+                      className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#34D399] px-4 text-xs font-bold text-[#04120C] transition-all hover:brightness-110 disabled:opacity-50"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === req.id}
+                      onClick={() => void handleReject(req.id)}
+                      className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F43F5E]/35 bg-[#F43F5E]/10 px-4 text-xs font-medium text-[#FDA4AF] transition-colors hover:bg-[#F43F5E]/20 disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Decline
+                    </button>
+                  </div>
                 </div>
-
-                <div className="mt-6 flex items-center gap-3 border-t border-[#263552] pt-4">
-                  <button
-                    type="button"
-                    disabled={busyId === req.id}
-                    onClick={() => void handleApprove(req.id)}
-                    className="cyber-btn-lime inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-bold disabled:opacity-50"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    Approve Member
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === req.id}
-                    onClick={() => void handleReject(req.id)}
-                    className="cyber-btn-danger inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-semibold disabled:opacity-50"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Decline
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Approved Members Roster */}
-      <section className="mt-12">
-        <h2 className="font-display text-xl font-bold text-[#F8FAFC]">
-          Approved Squad Members ({members.length})
-        </h2>
-
-        {members.length === 0 ? (
-          <div className="mt-4 rounded-2xl border border-[#314468] bg-[#151E31] p-6 text-sm text-[#CBD5E1]">
-            Approved team members will appear here with clearance controls.
+              ))}
+            </div>
+          )
+        ) : filteredMembers.length === 0 ? (
+          <div className="p-10 text-center text-sm text-[#9FB0CA]">
+            {query
+              ? 'No team members match your search.'
+              : 'Approved team members will appear here.'}
           </div>
         ) : (
-          <div className="mt-4 overflow-x-auto rounded-2xl border border-[#314468] bg-[#151E31]">
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#263552] bg-[#0F172A] font-mono text-[#94A3B8]">
+              <thead className="border-b border-white/[0.08] text-[11px] font-medium text-[#7D90AD]">
                 <tr>
-                  <th className="px-4 py-3">Member</th>
-                  <th className="px-4 py-3">Codename</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Specialty</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Action</th>
+                  <th className="px-6 py-3.5 font-medium">Member</th>
+                  <th className="px-4 py-3.5 font-medium">Email</th>
+                  <th className="px-4 py-3.5 font-medium">Specialty</th>
+                  <th className="px-4 py-3.5 font-medium">Status</th>
+                  <th className="px-6 py-3.5 text-right font-medium">Access</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#263552]">
-                {members.map((m) => (
-                  <tr key={m.id}>
-                    <td className="px-4 py-3 font-medium text-[#F8FAFC]">{m.fullName}</td>
-                    <td className="px-4 py-3 font-mono text-[#00F0FF]">{m.codename}</td>
-                    <td className="px-4 py-3 font-mono text-[#CBD5E1]">{m.email}</td>
-                    <td className="px-4 py-3 text-[#94A3B8]">{m.specialty}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`font-mono ${
-                          m.status === 'active' ? 'text-[#B8FF00]' : 'text-[#FF2A6D]'
-                        }`}
-                      >
+              <tbody className="divide-y divide-white/[0.06]">
+                {filteredMembers.map((m) => (
+                  <tr key={m.id} className="transition-colors hover:bg-white/[0.03]">
+                    <td className="px-6 py-3.5">
+                      <span className="font-display text-sm font-semibold text-[#F8FAFC]">
+                        {m.fullName}
+                      </span>
+                      <span className="ml-2 font-mono text-[11px] text-[#7D90AD]">
+                        {m.codename}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 font-mono text-[#CBD5E1]">{m.email}</td>
+                    <td className="px-4 py-3.5 text-[#9FB0CA]">{m.specialty}</td>
+                    <td className="px-4 py-3.5 font-mono text-[11px]">
+                      <span className={m.status === 'active' ? 'text-[#34D399]' : 'text-[#FB7185]'}>
                         {m.status === 'active' ? 'Active' : 'Revoked'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-6 py-3.5 text-right">
                       <button
                         type="button"
                         onClick={() => void handleToggleMemberStatus(m)}
-                        className="cyber-btn-secondary px-3 py-1 text-xs font-semibold"
+                        className="inline-flex h-8 items-center rounded-full border border-white/[0.12] bg-white/[0.05] px-3.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/50 hover:text-white"
                       >
                         {m.status === 'active' ? 'Revoke' : 'Restore'}
                       </button>
@@ -405,64 +644,12 @@ export function AdminDashboardPage() {
             </table>
           </div>
         )}
-      </section>
+      </div>
 
-      {/* Portfolio Moderation */}
-      <section className="mt-12">
-        <h2 className="font-display text-xl font-bold text-[#F8FAFC]">
-          Published Portfolio Projects ({projects.length})
-        </h2>
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-[#314468] bg-[#151E31]">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#263552] bg-[#0F172A] font-mono text-[#94A3B8]">
-              <tr>
-                <th className="px-4 py-3">Project</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Author</th>
-                <th className="px-4 py-3">Featured</th>
-                <th className="px-4 py-3 text-right">Manage</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#263552]">
-              {projects.map((p) => (
-                <tr key={p.id}>
-                  <td className="px-4 py-3 font-medium text-[#F8FAFC]">{p.title}</td>
-                  <td className="px-4 py-3 text-[#00F0FF]">{p.category}</td>
-                  <td className="px-4 py-3 text-[#CBD5E1]">{p.authorName}</td>
-                  <td className="px-4 py-3 font-mono">
-                    {p.featured ? (
-                      <span className="text-[#B8FF00]">Featured</span>
-                    ) : (
-                      <span className="text-[#64748B]">Standard</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleFeatured(p)}
-                        className="cyber-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold"
-                      >
-                        <Star className="h-3 w-3" />
-                        {p.featured ? 'Unfeature' : 'Feature'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteProject(p.id)}
-                        aria-label={`Delete ${p.title}`}
-                        className="cyber-btn-danger inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <ProjectInspectorModal
+        project={previewProject}
+        onClose={() => setPreviewProject(null)}
+      />
     </div>
   );
 }

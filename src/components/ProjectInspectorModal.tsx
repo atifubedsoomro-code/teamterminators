@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, ExternalLink, Globe, Image as ImageIcon, X } from 'lucide-react';
+import { Building2, ExternalLink, Globe, Image as ImageIcon, Pencil, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { displayAuthorName } from '../lib/displayAuthor';
 import { findRoomForProject, getRoomProjectPath } from '../lib/roomRoutes';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
@@ -18,6 +19,7 @@ export function ProjectInspectorModal({
   developers = [],
   onClose,
 }: ProjectInspectorModalProps) {
+  const { user } = useAuth();
   const [viewMode, setViewMode] = useState<'live' | 'screenshots'>('live');
   const [activeShot, setActiveShot] = useState(0);
 
@@ -81,6 +83,16 @@ export function ProjectInspectorModal({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {user && (user.role === 'admin' || user.uid === project.authorUid) && (
+              <Link
+                to={`/studio?edit=${encodeURIComponent(project.id)}`}
+                onClick={onClose}
+                className="cyber-btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-semibold"
+              >
+                <Pencil className="h-3.5 w-3.5 text-[#38BDF8]" />
+                Edit
+              </Link>
+            )}
             {roomProjectPath && (
               <Link
                 to={roomProjectPath}

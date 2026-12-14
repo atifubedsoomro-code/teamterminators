@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import {
+  ContactTeamModal,
+  type ContactModalDefaults,
+} from './components/ContactTeamModal';
 import { CustomCursor } from './components/CustomCursor';
 import {
   CyberWorld3D,
@@ -76,6 +80,7 @@ function AppShell() {
 
   const [inspectedProject, setInspectedProject] = useState<PortfolioProject | null>(null);
   const [inspectedDeveloperId, setInspectedDeveloperId] = useState<string | null>(null);
+  const [contactRequest, setContactRequest] = useState<ContactModalDefaults | null>(null);
   const [cameraPreset, setCameraPreset] = useState<StudioCameraPreset>('auto');
   const [wallDisplayMode, setWallDisplayMode] = useState<WallDisplayMode>('live');
   const [interactiveProjectId, setInteractiveProjectId] = useState<string | null>(null);
@@ -299,6 +304,11 @@ function AppShell() {
     setCameraPreset((prev) => (prev === 'lounge' ? 'gallery' : 'lounge'));
   }, []);
 
+  const openContactModal = useCallback((defaults?: ContactModalDefaults) => {
+    cyberAudio.playClick();
+    setContactRequest(defaults ?? {});
+  }, []);
+
   const homePageElement = (
     <HomePage
       developers={developerProfiles}
@@ -306,6 +316,7 @@ function AppShell() {
       worldDataReady={worldDataReady}
       onSelectProjectForBreach={handleInspectProject}
       onOpenDeveloperBio={handleOpenDeveloperBio}
+      onRequestProject={openContactModal}
       cameraPreset={cameraPreset}
       onChangeCameraPreset={setCameraPreset}
       wallDisplayMode={wallDisplayMode}
@@ -332,6 +343,7 @@ function AppShell() {
           wallDisplayMode={wallDisplayMode}
           interactiveProjectId={interactiveProjectId}
           breachActive={false}
+          paused={Boolean(inspectedProject || inspectedDeveloperId || contactRequest)}
         />
         <CustomCursor />
         <TopNav />
@@ -347,20 +359,34 @@ function AppShell() {
                 <ProjectsPage
                   developers={developerProfiles}
                   onSelectProjectForBreach={handleInspectProject}
+                  onRequestProject={openContactModal}
                 />
               }
             />
             <Route
               path="/projects/:id"
-              element={<ProjectDetailPage developers={developerProfiles} />}
+              element={
+                <ProjectDetailPage
+                  developers={developerProfiles}
+                  onRequestProject={openContactModal}
+                />
+              }
             />
             <Route
               path="/team"
-              element={<TeamPage onInspectDeveloper={handleOpenDeveloperBio} />}
+              element={
+                <TeamPage
+                  onInspectDeveloper={handleOpenDeveloperBio}
+                  onRequestProject={openContactModal}
+                />
+              }
             />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route
+              path="/admin"
+              element={<AdminDashboardPage onDataUpdated={triggerWorldRefresh} />}
+            />
             <Route
               path="/studio"
               element={<PublishStudioPage onDataUpdated={triggerWorldRefresh} />}
@@ -382,6 +408,21 @@ function AppShell() {
           onClose={() => setInspectedDeveloperId(null)}
           onVisitFloor={handleSelectDeveloper}
           onInspectProject={handleInspectProject}
+          onHireDeveloper={(dev) => {
+            setInspectedDeveloperId(null);
+            openContactModal({
+              preferredDeveloperId: dev.id,
+              preferredDeveloperName: dev.fullName,
+              contextLabel: `Working with ${dev.fullName}`,
+            });
+          }}
+        />
+
+        <ContactTeamModal
+          open={Boolean(contactRequest)}
+          defaults={contactRequest}
+          developers={developerProfiles}
+          onClose={() => setContactRequest(null)}
         />
       </div>
     </GuideTourProvider>

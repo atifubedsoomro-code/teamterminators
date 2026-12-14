@@ -9,6 +9,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../lib/apiClient';
 import { compressProfileImage } from '../lib/imageUpload';
 import type { AuthUser, ProfileResponse, PublicProfile } from '../types';
 
@@ -35,7 +36,7 @@ function getInitials(name: string): string {
 }
 
 export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelProps) {
-  const { user, token, status, updateSession } = useAuth();
+  const { user, status, updateSession } = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [completionPercent, setCompletionPercent] = useState(0);
@@ -83,14 +84,12 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!user) return;
     let active = true;
     setLoading(true);
     void (async () => {
       try {
-        const res = await fetch('/api/profile', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await apiFetch('/api/profile');
         if (!active) return;
         if (res.ok) {
           const data = (await res.json()) as ProfileResponse;
@@ -103,7 +102,7 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
     return () => {
       active = false;
     };
-  }, [token, hydrateFromProfile]);
+  }, [user, hydrateFromProfile]);
 
   async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -120,7 +119,7 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!user) return;
     setProfileError('');
     setProfileMsg('');
     setSavingProfile(true);
@@ -132,11 +131,10 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
       .slice(0, 12);
 
     try {
-      const res = await fetch('/api/profile', {
+      const res = await apiFetch('/api/profile', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           fullName,
@@ -154,7 +152,6 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
         }),
       });
       const data = (await res.json()) as ProfileResponse & {
-        token?: string;
         user?: AuthUser;
         error?: string;
       };
@@ -162,8 +159,8 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
         setProfileError(data.error || 'Could not update profile.');
         return;
       }
-      if (data.token && data.user) {
-        updateSession(data.token, data.user);
+      if (data.user) {
+        updateSession(data.user);
       }
       hydrateFromProfile(data.profile, data.completionPercent, data.missingFields || []);
       setProfileMsg('Profile updated across the portfolio and your 3D floor.');
@@ -177,7 +174,7 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!user) return;
     setPasswordError('');
     setPasswordMsg('');
 
@@ -192,11 +189,10 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
 
     setSavingPassword(true);
     try {
-      const res = await fetch('/api/profile/password', {
+      const res = await apiFetch('/api/profile/password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           currentPassword,

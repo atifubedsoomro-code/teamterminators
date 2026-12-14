@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, DoorOpen, Eye, MonitorPlay } from 'lucide-react';
+import { ArrowUpRight, DoorOpen, Eye, MonitorPlay, Pencil } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { displayAuthorName } from '../lib/displayAuthor';
 import type { PortfolioProject } from '../types';
 
@@ -17,6 +18,7 @@ export function ProjectCard({
   roomProjectPath,
   compact = false,
 }: ProjectCardProps) {
+  const { user } = useAuth();
   const [previewMode, setPreviewMode] = useState<'live' | 'screenshot'>('live');
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -130,6 +132,11 @@ export function ProjectCard({
           </button>
 
           <p className="mt-1 line-clamp-2 text-sm text-[#CBD5E1]">{project.tagline}</p>
+          {(project.impactMetric || project.clientName) && (
+            <p className="mt-2 truncate font-mono text-[11px] text-[#34D399]">
+              {[project.clientName, project.impactMetric].filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.08] pt-3.5">
@@ -146,6 +153,17 @@ export function ProjectCard({
               <Eye className="h-3.5 w-3.5" />
               Inspect
             </button>
+            {user && (user.role === 'admin' || user.uid === project.authorUid) && (
+              <Link
+                to={`/studio?edit=${encodeURIComponent(project.id)}`}
+                onClick={(e) => e.stopPropagation()}
+                title={`Edit ${project.title}`}
+                aria-label={`Edit ${project.title}`}
+                className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Link>
+            )}
             {roomProjectPath && (
               <Link
                 to={roomProjectPath}

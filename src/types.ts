@@ -24,12 +24,48 @@ export interface PortfolioProject {
   screenshots: string[];
   bulletPoints: string[];
   techStack: string[];
+  clientName?: string;
+  impactMetric?: string;
+  architectureSummary?: string;
+  testimonialQuote?: string;
+  testimonialAuthor?: string;
   authorUid: string;
   authorName: string;
   authorRole: string;
   featured: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export type InquiryScope = ProjectCategory | 'Full Team Retainer';
+export type InquiryStatus = 'new' | 'reviewed' | 'archived';
+
+export interface ClientInquiry {
+  id: string;
+  clientName: string;
+  clientEmail: string;
+  company?: string;
+  serviceScope: InquiryScope;
+  preferredDeveloperId?: string;
+  preferredDeveloperName?: string;
+  budgetRange?: string;
+  timeline?: string;
+  projectBrief: string;
+  status: InquiryStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClientInquiryInput {
+  clientName: string;
+  clientEmail: string;
+  company?: string;
+  serviceScope: InquiryScope;
+  preferredDeveloperId?: string;
+  preferredDeveloperName?: string;
+  budgetRange?: string;
+  timeline?: string;
+  projectBrief: string;
 }
 
 export interface MemberRequest {

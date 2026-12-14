@@ -10,8 +10,10 @@ import {
   Globe,
   Image as ImageIcon,
   PanelRightClose,
+  Pencil,
   User,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { displayAuthorName } from '../lib/displayAuthor';
 import { getRoomPath, getRoomProjectPath } from '../lib/roomRoutes';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
@@ -50,10 +52,13 @@ export function RoomProjectSidePanel({
   onOpenDeveloperBio,
   onCloseDesktop,
 }: RoomProjectSidePanelProps) {
+  const { user } = useAuth();
   const [previewMode, setPreviewMode] = useState<'live' | 'screenshot'>('live');
   const [imgFailed, setImgFailed] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
+  );
 
   const projects = developer.projects;
   const project = projects[activeProjectIndex] ?? projects[0] ?? null;
@@ -74,8 +79,8 @@ export function RoomProjectSidePanel({
   return (
     <aside
       aria-label={`${roomHeading} floor details`}
-      className={`glass-studio-card pointer-events-auto fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex flex-col overflow-hidden rounded-2xl md:inset-x-auto md:right-6 md:top-[calc(var(--nav-h)+4rem)] md:bottom-20 md:max-h-none md:w-[min(392px,calc(100vw-3rem))] ${
-        collapsed ? 'max-h-[30svh]' : 'max-h-[58svh]'
+      className={`glass-studio-card pointer-events-auto fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-20 flex flex-col overflow-hidden rounded-2xl md:inset-x-auto md:right-6 md:top-[calc(var(--nav-h)+4rem)] md:bottom-20 md:max-h-none md:w-[min(392px,calc(100vw-3rem))] ${
+        collapsed ? 'max-h-[20svh]' : 'max-h-[44svh]'
       }`}
     >
       {/* Luminous Translucent Accent Line */}
@@ -89,23 +94,28 @@ export function RoomProjectSidePanel({
 
       {/* Translucent Header */}
       <div
-        className={`shrink-0 bg-white/[0.02] px-4 pt-3.5 pb-3 md:px-5 ${
+        className={`shrink-0 bg-white/[0.02] px-3.5 py-2.5 md:px-5 md:pt-3.5 md:pb-3 ${
           collapsed ? 'md:border-b md:border-white/[0.08]' : 'border-b border-white/[0.08]'
         }`}
       >
-        <div className="flex items-start justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2 md:items-start md:gap-2.5">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 font-mono text-[10.5px] text-[#94A3B8]">
+            <div className="flex items-center gap-1.5 font-mono text-[10px] text-[#94A3B8] md:gap-2 md:text-[10.5px]">
               <span
                 className="h-1.5 w-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: developer.accentHex }}
                 aria-hidden="true"
               />
               <span className="font-semibold text-[#7DD3FC]">
-                Floor {String(roomIndex + 1).padStart(2, '0')} / {String(totalRooms).padStart(2, '0')}
+                F{String(roomIndex + 1).padStart(2, '0')}/{String(totalRooms).padStart(2, '0')}
               </span>
+              {collapsed && project && (
+                <span className="truncate font-sans text-xs font-semibold text-white md:hidden">
+                  · {project.title}
+                </span>
+              )}
               {onOpenDeveloperBio && (
-                <>
+                <span className={collapsed ? 'hidden md:inline-flex md:items-center md:gap-2' : 'inline-flex items-center gap-1.5'}>
                   <span aria-hidden="true">·</span>
                   <button
                     type="button"
@@ -115,23 +125,42 @@ export function RoomProjectSidePanel({
                     <User className="h-3 w-3 text-[#38BDF8]" />
                     <span>Profile</span>
                   </button>
-                </>
+                </span>
               )}
             </div>
 
-            <h2 className="font-display mt-0.5 truncate text-lg font-bold tracking-tight text-white">
+            <h2
+              className={`font-display mt-0.5 truncate font-bold tracking-tight text-white ${
+                collapsed ? 'text-sm md:text-lg' : 'text-base md:text-lg'
+              }`}
+            >
               {roomHeading}
             </h2>
-            <p className="truncate font-mono text-[10px] text-[#94A3B8]">
+            <p
+              className={`truncate font-mono text-[10px] text-[#94A3B8] ${
+                collapsed ? 'hidden md:block' : ''
+              }`}
+            >
               {developer.specialty} · {project ? getRoomProjectPath(developer, project) : getRoomPath(developer)}
             </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            {collapsed && project && (
+              <button
+                type="button"
+                onClick={() => onBreachSelect(project)}
+                aria-label={`Inspect ${project.title}`}
+                className="cyber-btn-primary inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-bold md:hidden"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Inspect</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setCollapsed((prev) => !prev)}
-              aria-label={collapsed ? 'Show project details' : 'Hide project details'}
+              aria-label={collapsed ? 'Expand project details' : 'Collapse project details'}
               aria-expanded={!collapsed}
               className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8] md:hidden"
             >
@@ -152,9 +181,11 @@ export function RoomProjectSidePanel({
                 type="button"
                 onClick={onNextRoom}
                 aria-label="Next developer floor"
-                className="cyber-btn-secondary inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold"
+                className={`cyber-btn-secondary inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold ${
+                  collapsed ? 'max-md:w-8 max-md:justify-center max-md:px-0' : ''
+                }`}
               >
-                Next
+                <span className={collapsed ? 'max-md:hidden' : ''}>Next</span>
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             )}
@@ -221,8 +252,8 @@ export function RoomProjectSidePanel({
               </p>
             </div>
 
-            {/* Translucent Frosted Viewport Frame */}
-            <div className="overflow-hidden rounded-xl border border-white/[0.12] bg-[#060B16]/65 shadow-inner">
+            {/* Translucent Frosted Viewport Frame (Desktop only — mobile already sees live 3D wall & Inspect) */}
+            <div className="hidden overflow-hidden rounded-xl border border-white/[0.12] bg-[#060B16]/65 shadow-inner md:block">
               <div className="flex h-8 items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-2.5">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34D399]" aria-hidden="true" />
@@ -359,6 +390,16 @@ export function RoomProjectSidePanel({
             >
               Details
             </Link>
+            {user && (user.role === 'admin' || user.uid === project.authorUid) && (
+              <Link
+                to={`/studio?edit=${encodeURIComponent(project.id)}`}
+                aria-label={`Edit ${project.title}`}
+                title="Edit project"
+                className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
+              >
+                <Pencil className="h-4 w-4" />
+              </Link>
+            )}
             <a
               href={project.liveUrl}
               target="_blank"

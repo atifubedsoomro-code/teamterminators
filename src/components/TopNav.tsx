@@ -5,14 +5,14 @@ import { TeamTerminatorsLogo } from './TeamTerminatorsLogo';
 import { useAuth } from '../context/AuthContext';
 
 export function TopNav() {
-  const { user } = useAuth();
+  const { user, authReady } = useAuth();
   const location = useLocation();
-  const headerRef = useRef<HTMLElement>(null);
+  const wrapperRef = useRef<HTMLElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -32,15 +32,20 @@ export function TopNav() {
   }, [mobileOpen]);
 
   useEffect(() => {
-    const el = headerRef.current;
+    const el = wrapperRef.current;
     if (!el) return;
     const publish = () => {
-      document.documentElement.style.setProperty('--nav-h', `${Math.round(el.offsetHeight)}px`);
+      const bottom = Math.max(56, Math.round(el.offsetTop + el.offsetHeight));
+      document.documentElement.style.setProperty('--nav-h', `${bottom}px`);
     };
     publish();
     const ro = new ResizeObserver(publish);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener('resize', publish);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', publish);
+    };
   }, []);
 
   const isSecondaryRoute =
@@ -53,17 +58,17 @@ export function TopNav() {
     location.pathname === '/studio';
 
   const navLinkClass = (active: boolean) =>
-    `whitespace-nowrap shrink-0 text-[13px] font-medium transition-colors duration-150 ${
+    `whitespace-nowrap shrink-0 px-2.5 py-1 text-[13px] font-medium transition-colors duration-150 ${
       active
-        ? 'text-[#38BDF8] underline decoration-[#38BDF8] underline-offset-8'
-        : 'text-[#9FB0CA] hover:text-[#F8FAFC] hover:underline hover:decoration-[#38BDF8]/60 hover:underline-offset-8'
+        ? 'text-[#38BDF8] underline decoration-[#38BDF8] decoration-2 underline-offset-8'
+        : 'text-[#A6B6CF] hover:text-[#F8FAFC]'
     }`;
 
   const mobileLinkClass = (active: boolean) =>
-    `flex min-h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors ${
+    `flex min-h-11 items-center rounded-xl px-3.5 text-sm font-medium transition-colors ${
       active
-        ? 'bg-white/10 text-[#38BDF8]'
-        : 'text-[#CBD5E1] hover:bg-white/[0.06] hover:text-[#38BDF8]'
+        ? 'bg-white/[0.08] text-[#38BDF8]'
+        : 'text-[#CBD5E1] hover:bg-white/[0.05] hover:text-[#F8FAFC]'
     }`;
 
   const accountPath = user ? (user.role === 'admin' ? '/admin' : '/studio') : '/login';
@@ -71,27 +76,27 @@ export function TopNav() {
 
   return (
     <header
-      ref={headerRef}
-      className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#060A13]/72 pt-[env(safe-area-inset-top)] backdrop-blur-xl"
+      ref={wrapperRef}
+      className="pointer-events-none sticky top-0 z-40 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6"
     >
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8 lg:px-10">
-        {/* Zone 1: Single Brand Mark + Single Wordmark */}
+      <div className="pointer-events-auto relative mx-auto flex h-12 max-w-[1160px] items-center justify-between gap-3 rounded-full border border-white/[0.14] bg-[#070C18]/52 px-3 shadow-[0_14px_40px_rgba(2,6,18,0.42),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl sm:gap-6 sm:px-5 lg:gap-8">
+        {/* Zone 1: Single Brand Wordmark */}
         <Link
           to="/"
-          className="group inline-flex min-w-0 items-center gap-2.5 whitespace-nowrap"
+          className="group inline-flex min-w-0 items-center gap-2 whitespace-nowrap pl-0.5 md:shrink-0"
           aria-label="Team Terminators — home"
         >
           <TeamTerminatorsLogo
-            size={26}
+            size={22}
             className="shrink-0 transition-transform duration-200 group-hover:scale-105"
           />
-          <span className="font-display truncate text-[15px] font-bold tracking-tight text-[#F8FAFC] transition-colors group-hover:text-[#38BDF8] sm:text-base">
+          <span className="font-display truncate text-sm font-bold tracking-tight text-[#F8FAFC] transition-colors group-hover:text-[#7DD3FC]">
             Team Terminators
           </span>
         </Link>
 
-        {/* Zone 2: Minimal Portfolio Navigation */}
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Primary navigation">
+        {/* Zone 2: Minimal Single-Line Navigation */}
+        <nav className="hidden items-center gap-4 md:flex lg:gap-6" aria-label="Primary navigation">
           <Link to="/" className={navLinkClass(!isSecondaryRoute)}>
             Studio
           </Link>
@@ -103,9 +108,6 @@ export function TopNav() {
           </Link>
           <Link to="/team" className={navLinkClass(location.pathname === '/team')}>
             Team
-          </Link>
-          <Link to="/register" className={navLinkClass(location.pathname === '/register')}>
-            Apply
           </Link>
           {user && (
             <Link to="/studio" className={navLinkClass(location.pathname === '/studio')}>
@@ -119,26 +121,33 @@ export function TopNav() {
           )}
         </nav>
 
-        {/* Zone 3: Single Account Action + Mobile Menu Trigger */}
+        {/* Zone 3: Single Rounded Action + Mobile Menu Trigger */}
         <div className="flex shrink-0 items-center gap-2">
-          <Link
-            to={accountPath}
-            className={`hidden whitespace-nowrap shrink-0 items-center gap-2 text-xs font-semibold md:inline-flex ${
-              user
-                ? 'cyber-btn-secondary h-8 px-3'
-                : 'cyber-btn-primary h-8 px-4 font-bold'
-            }`}
-          >
-            {user?.photoURL && (
-              <img
-                src={user.photoURL}
-                alt={user.fullName}
-                referrerPolicy="no-referrer"
-                className="h-4.5 w-4.5 rounded object-cover"
-              />
-            )}
-            <span className="max-w-[130px] truncate">{accountLabel}</span>
-          </Link>
+          {authReady ? (
+            <Link
+              to={accountPath}
+              className={`hidden whitespace-nowrap shrink-0 items-center gap-2 rounded-full text-xs font-semibold transition-all duration-150 md:inline-flex ${
+                user
+                  ? 'h-8 border border-white/[0.14] bg-white/[0.06] px-3 text-[#E6EDF7] hover:border-[#38BDF8]/50 hover:bg-white/[0.1] hover:text-white'
+                  : 'h-8 bg-gradient-to-r from-[#38BDF8] to-[#818CF8] px-4 font-bold text-[#050814] shadow-[0_4px_16px_rgba(56,189,248,0.28)] hover:brightness-110'
+              }`}
+            >
+              {user?.photoURL && (
+                <img
+                  src={user.photoURL}
+                  alt={user.fullName}
+                  referrerPolicy="no-referrer"
+                  className="h-4.5 w-4.5 rounded-full object-cover"
+                />
+              )}
+              <span className="max-w-[120px] truncate">{accountLabel}</span>
+            </Link>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="hidden h-8 w-20 animate-pulse rounded-full border border-white/10 bg-white/[0.05] md:block"
+            />
+          )}
 
           <button
             type="button"
@@ -146,62 +155,59 @@ export function TopNav() {
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-panel"
-            className="cyber-icon-btn inline-flex h-9 w-9 items-center justify-center text-[#E6EDF7] md:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.06] text-[#E6EDF7] transition-colors hover:border-[#38BDF8]/50 hover:text-white md:hidden"
           >
-            {mobileOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
-      </div>
 
-      {mobileOpen && (
-        <>
-          <button
-            type="button"
-            aria-label="Close navigation menu"
-            tabIndex={-1}
-            onClick={() => setMobileOpen(false)}
-            className="fixed inset-x-0 bottom-0 top-[var(--nav-h)] z-[-1] cursor-default bg-[#06070B]/70 md:hidden"
-          />
-          <div
-            id="mobile-nav-panel"
-            className="absolute inset-x-0 top-full max-h-[calc(100svh-var(--nav-h))] overflow-y-auto overscroll-contain border-b border-t border-[#1D2B44] bg-[#0D1526] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl md:hidden"
-          >
-            <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
-              <Link to="/" className={mobileLinkClass(!isSecondaryRoute)}>
-                Studio
-              </Link>
-              <Link
-                to="/projects"
-                className={mobileLinkClass(location.pathname.startsWith('/projects'))}
-              >
-                Projects
-              </Link>
-              <Link to="/team" className={mobileLinkClass(location.pathname === '/team')}>
-                Team
-              </Link>
-              <Link to="/register" className={mobileLinkClass(location.pathname === '/register')}>
-                Apply
-              </Link>
-              {user && (
-                <Link to="/studio" className={mobileLinkClass(location.pathname === '/studio')}>
-                  Publish &amp; Profile
+        {mobileOpen && (
+          <>
+            <button
+              type="button"
+              aria-label="Close navigation menu"
+              tabIndex={-1}
+              onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 z-[-1] cursor-default bg-[#040710]/65 backdrop-blur-xs md:hidden"
+            />
+            <div
+              id="mobile-nav-panel"
+              className="absolute inset-x-0 top-[calc(100%+0.625rem)] max-h-[calc(100svh-var(--nav-h)-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-white/[0.14] bg-[#080F1E]/86 p-3 shadow-[0_24px_64px_rgba(2,6,18,0.68)] backdrop-blur-2xl md:hidden"
+            >
+              <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
+                <Link to="/" className={mobileLinkClass(!isSecondaryRoute)}>
+                  Studio
                 </Link>
-              )}
-              {user?.role === 'admin' && (
-                <Link to="/admin" className={mobileLinkClass(location.pathname === '/admin')}>
-                  Admin Console
+                <Link
+                  to="/projects"
+                  className={mobileLinkClass(location.pathname.startsWith('/projects'))}
+                >
+                  Projects
                 </Link>
-              )}
-              <Link
-                to={accountPath}
-                className="cyber-btn-primary mt-2 inline-flex min-h-11 items-center justify-center px-4 py-2.5 text-sm font-semibold"
-              >
-                {user ? `Account (${user.fullName})` : 'Sign In'}
-              </Link>
-            </nav>
-          </div>
-        </>
-      )}
+                <Link to="/team" className={mobileLinkClass(location.pathname === '/team')}>
+                  Team
+                </Link>
+                {user && (
+                  <Link to="/studio" className={mobileLinkClass(location.pathname === '/studio')}>
+                    Publish &amp; Profile
+                  </Link>
+                )}
+                {user?.role === 'admin' && (
+                  <Link to="/admin" className={mobileLinkClass(location.pathname === '/admin')}>
+                    Admin Console
+                  </Link>
+                )}
+                <Link
+                  to={accountPath}
+                  className="mt-2 inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#38BDF8] to-[#818CF8] px-4 py-2.5 text-sm font-bold text-[#050814]"
+                >
+                  {user ? `Account (${user.fullName})` : 'Sign In'}
+                </Link>
+              </nav>
+            </div>
+          </>
+        )}
+      </div>
     </header>
   );
 }
