@@ -229,19 +229,19 @@ export function GuideTourProvider({
       {
         scrollProgress: 0,
         narration:
-          'Welcome to Team Terminators. From this overview, our multi-floor engineering studio rises aboard a custom megayacht in the middle of the open sea.',
+          'Welcome to Team Terminators. From out here, you can see our studio standing right on a big yacht in the middle of the sea.',
         minHoldMs: 5200,
       },
       {
         scrollProgress: introEnd * 0.56,
         narration:
-          'Approaching the main lobby plaza, the architectural glass doors slide open smoothly into the building atrium.',
+          'As we come closer to the front deck, the glass doors open smoothly into the main hall.',
         minHoldMs: 4600,
       },
       {
         scrollProgress: introEnd * 0.92,
         narration:
-          'Each floor inside the building is dedicated to an individual engineer, showcasing their workstation and interactive portfolio.',
+          'Each floor inside belongs to one of our developers, showing their desk and live websites.',
         minHoldMs: 4400,
       },
     ];
@@ -249,12 +249,12 @@ export function GuideTourProvider({
     devs.forEach((dev, roomIdx) => {
       const seg = segments[roomIdx];
       if (!seg) return;
-      const floorLabel = `Floor ${String(roomIdx + 1).padStart(2, '0')}, ${dev.fullName}'s studio`;
+      const floorLabel = `Floor ${String(roomIdx + 1).padStart(2, '0')}, ${dev.fullName}'s room`;
 
       if (dev.projects.length === 0) {
         cues.push({
           scrollProgress: seg.start + (seg.end - seg.start) * 0.48,
-          narration: `Arriving at ${floorLabel}, focused on ${dev.specialty}. Click the developer desk anytime to inspect their profile.`,
+          narration: `Here is ${floorLabel}, focused on ${dev.specialty}. Click the desk anytime to learn more about them.`,
           minHoldMs: 4500,
         });
       } else {
@@ -265,10 +265,10 @@ export function GuideTourProvider({
           const authorLabel = displayAuthorName(proj.authorName);
 
           const roomIntro =
-            pIdx === 0 ? `Arriving at ${floorLabel}. ` : '';
+            pIdx === 0 ? `Welcome to ${floorLabel}. ` : '';
           cues.push({
             scrollProgress: pTarget,
-            narration: `${roomIntro}Featured work ${proj.title}, built by ${authorLabel} in ${proj.category}. ${proj.tagline}`,
+            narration: `${roomIntro}${proj.title}, built by ${authorLabel}. ${proj.tagline}`,
             minHoldMs: 5000,
           });
         });
@@ -278,7 +278,7 @@ export function GuideTourProvider({
     cues.push({
       scrollProgress: 0,
       narration:
-        'That completes our guided architectural tour of Team Terminators. Select any floor or desk to explore further.',
+        'That finishes our quick tour of Team Terminators. Click any floor or screen to look closer.',
       minHoldMs: 4200,
     });
 

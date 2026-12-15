@@ -1,5 +1,17 @@
-import { useEffect, useRef } from 'react';
-import { ArrowUpRight, ExternalLink, Github, Globe, Linkedin, MapPin, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowUpRight,
+  Check,
+  ExternalLink,
+  Github,
+  Globe,
+  Linkedin,
+  MapPin,
+  Send,
+  Share2,
+  X,
+} from 'lucide-react';
+import { getRoomPath } from '../lib/roomRoutes';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
 import type { PortfolioProject } from '../types';
 
@@ -8,6 +20,7 @@ interface DeveloperProfileModalProps {
   onClose: () => void;
   onVisitFloor?: (developerId: string) => void;
   onInspectProject?: (project: PortfolioProject) => void;
+  onHireDeveloper?: (developer: DeveloperRoomProfile) => void;
 }
 
 function getInitials(name: string): string {
@@ -24,8 +37,14 @@ export function DeveloperProfileModal({
   onClose,
   onVisitFloor,
   onInspectProject,
+  onHireDeveloper,
 }: DeveloperProfileModalProps) {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    setCopiedLink(false);
+  }, [developer?.id]);
 
   useEffect(() => {
     if (!developer) return;
@@ -46,9 +65,18 @@ export function DeveloperProfileModal({
 
   if (!developer) return null;
 
-  const skills = developer.skills?.length
-    ? developer.skills
-    : [developer.specialty];
+  const skills = developer.skills?.length ? developer.skills : [developer.specialty];
+
+  async function handleCopyShareLink() {
+    if (!developer) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${getRoomPath(developer)}`);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Ignore clipboard failures in restricted frames
+    }
+  }
 
   return (
     <div
@@ -99,15 +127,36 @@ export function DeveloperProfileModal({
             </div>
           </div>
 
-          <button
-            ref={closeBtnRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Close developer profile"
-            className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink()}
+              aria-label="Copy profile link"
+              title="Copy floor link"
+              className="cyber-btn-secondary inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#34D399]" />
+                  <span className="hidden sm:inline">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  <span className="hidden sm:inline">Share</span>
+                </>
+              )}
+            </button>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close developer profile"
+              className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -129,59 +178,67 @@ export function DeveloperProfileModal({
 
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
-              Core Engineering Skills
+              Skills
             </h3>
             <p className="mt-2 font-mono text-xs leading-relaxed text-[#00F0FF]">
               {skills.join(' · ')}
             </p>
           </div>
 
-          {(developer.github || developer.linkedin || developer.website) && (
-            <div className="flex flex-wrap gap-2.5 pt-1">
-              {developer.github && (
-                <a
-                  href={developer.github}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                >
-                  <Github className="h-3.5 w-3.5 text-[#00F0FF]" />
-                  GitHub
-                  <ExternalLink className="h-3 w-3 opacity-70" />
-                </a>
-              )}
-              {developer.linkedin && (
-                <a
-                  href={developer.linkedin}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                >
-                  <Linkedin className="h-3.5 w-3.5 text-[#00F0FF]" />
-                  LinkedIn
-                  <ExternalLink className="h-3 w-3 opacity-70" />
-                </a>
-              )}
-              {developer.website && (
-                <a
-                  href={developer.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                >
-                  <Globe className="h-3.5 w-3.5 text-[#00F0FF]" />
-                  Website
-                  <ExternalLink className="h-3 w-3 opacity-70" />
-                </a>
-              )}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            {onHireDeveloper && (
+              <button
+                type="button"
+                onClick={() => onHireDeveloper(developer)}
+                className="cyber-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold"
+              >
+                <Send className="h-3.5 w-3.5" />
+                Work Together
+              </button>
+            )}
+            {developer.github && (
+              <a
+                href={developer.github}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+              >
+                <Github className="h-3.5 w-3.5 text-[#00F0FF]" />
+                GitHub
+                <ExternalLink className="h-3 w-3 opacity-70" />
+              </a>
+            )}
+            {developer.linkedin && (
+              <a
+                href={developer.linkedin}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+              >
+                <Linkedin className="h-3.5 w-3.5 text-[#00F0FF]" />
+                LinkedIn
+                <ExternalLink className="h-3 w-3 opacity-70" />
+              </a>
+            )}
+            {developer.website && (
+              <a
+                href={developer.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+              >
+                <Globe className="h-3.5 w-3.5 text-[#00F0FF]" />
+                Website
+                <ExternalLink className="h-3 w-3 opacity-70" />
+              </a>
+            )}
+          </div>
 
-          {/* Published Projects on This Floor */}
+          {/* Projects on This Floor */}
           <div className="border-t border-[#22314F] pt-5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
-                Projects by {developer.fullName} ({developer.projects.length})
+                Projects ({developer.projects.length})
               </h3>
               {onVisitFloor && (
                 <button
@@ -192,7 +249,7 @@ export function DeveloperProfileModal({
                   }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[#00F0FF] hover:underline"
                 >
-                  Go to Floor {String(developer.floorNumber).padStart(2, '0')}
+                  Visit Floor {String(developer.floorNumber).padStart(2, '0')}
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </button>
               )}
@@ -200,7 +257,7 @@ export function DeveloperProfileModal({
 
             {developer.projects.length === 0 ? (
               <p className="mt-3 rounded-xl border border-[#22314F] bg-[#0B1220] p-4 text-xs text-[#94A3B8]">
-                No public projects published on this floor yet.
+                No projects added yet.
               </p>
             ) : (
               <div className="mt-3 space-y-2.5">
@@ -226,7 +283,7 @@ export function DeveloperProfileModal({
                         }}
                         className="cyber-btn-primary shrink-0 px-3 py-1.5 text-xs font-bold"
                       >
-                        Inspect
+                        View App
                       </button>
                     )}
                   </div>

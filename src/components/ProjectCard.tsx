@@ -97,11 +97,11 @@ export function ProjectCard({
         <button
           type="button"
           onClick={() => onBreachSelect(project)}
-          aria-label={`Inspect ${project.title} live desktop and mobile previews`}
+          aria-label={`Open ${project.title} preview`}
           className="absolute inset-0 z-0 flex items-end justify-start p-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#38BDF8]"
         >
           <span className="glass-studio-card rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-[#7DD3FC] opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-            Inspect Desktop &amp; Mobile
+            Preview on Phone &amp; Desktop
           </span>
         </button>
       </div>
@@ -116,7 +116,7 @@ export function ProjectCard({
             {project.featured && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-[#34D399]">Featured</span>
+                <span className="font-mono text-[#34D399]">Top Pick</span>
               </>
             )}
           </div>
@@ -151,7 +151,7 @@ export function ProjectCard({
               className="cyber-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 text-xs font-bold"
             >
               <Eye className="h-3.5 w-3.5" />
-              Inspect
+              Preview
             </button>
             {user && (user.role === 'admin' || user.uid === project.authorUid) && (
               <Link

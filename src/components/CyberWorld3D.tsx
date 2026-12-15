@@ -694,8 +694,8 @@ export function CyberWorld3D({
           renderer.domElement.style.cursor = 'pointer';
           emitHoverTarget({
             kind: 'gate',
-            label: 'Main Lobby Entrance',
-            hint: 'Click doors or scroll to enter studio floors',
+            label: 'Front Doors',
+            hint: 'Click doors or scroll to go inside',
           });
         } else {
           renderer.domElement.style.cursor = 'grab';
@@ -714,8 +714,8 @@ export function CyberWorld3D({
         renderer.domElement.style.cursor = 'pointer';
         emitHoverTarget({
           kind: 'project',
-          label: matchedProj?.title ?? 'Project Frame',
-          hint: 'Click wall display to open desktop & mobile inspector',
+          label: matchedProj?.title ?? 'Project Screen',
+          hint: 'Click screen to preview on phone and desktop',
           projectId: projId,
         });
         return;
@@ -729,8 +729,8 @@ export function CyberWorld3D({
         renderer.domElement.style.cursor = 'pointer';
         emitHoverTarget({
           kind: 'desk',
-          label: matchedDev ? `${matchedDev.fullName}'s Workstation` : 'Developer Desk',
-          hint: 'Click desk to view engineer profile & skills',
+          label: matchedDev ? `${matchedDev.fullName}'s Desk` : 'Developer Desk',
+          hint: 'Click desk to see profile & skills',
           developerId: devBioId,
         });
         return;
@@ -743,8 +743,8 @@ export function CyberWorld3D({
         renderer.domElement.style.cursor = 'pointer';
         emitHoverTarget({
           kind: 'lounge',
-          label: 'Studio Client Lounge',
-          hint: 'Click to frame lounge seating & coffee table',
+          label: 'Seating Area',
+          hint: 'Click to look at the seating corner',
           developerId: loungeDevId,
         });
         return;

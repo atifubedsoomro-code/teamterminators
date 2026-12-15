@@ -140,6 +140,80 @@ function createHelipadTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createPakistaniFlagTexture(): THREE.CanvasTexture {
+  const w = 768;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const hoistW = w * 0.25;
+
+    // 1/4 crisp white hoist band
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(0, 0, hoistW, h);
+
+    // 3/4 deep Pakistan emerald-green field
+    ctx.fillStyle = '#01411C';
+    ctx.fillRect(hoistW, 0, w - hoistW, h);
+
+    // Subtle fabric weave texture
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    for (let y = 0; y < h; y += 6) {
+      ctx.fillRect(0, y, w, 2);
+    }
+
+    // Center of green field
+    const cx = hoistW + (w - hoistW) * 0.5;
+    const cy = h * 0.5;
+
+    // White heraldic crescent tilted toward top-right fly corner
+    const outerR = h * 0.30;
+    const innerR = h * 0.26;
+    const cutDx = h * 0.082;
+    const cutDy = -h * 0.082;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#01411C';
+    ctx.beginPath();
+    ctx.arc(cx + cutDx, cy + cutDy, innerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5-pointed white star centered inside the crescent opening
+    const starX = cx + h * 0.145;
+    const starY = cy - h * 0.145;
+    const outerStarR = h * 0.095;
+    const innerStarR = h * 0.039;
+    const rotOffset = -Math.PI / 2 + 0.32;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outerStarR : innerStarR;
+      const angle = rotOffset + (i * Math.PI) / 5;
+      const px = starX + Math.cos(angle) * r;
+      const py = starY + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft hoist grommet seam shadow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
+    ctx.fillRect(0, 0, 10, h);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 /**
  * Builds closed 2D hull profile in XY (rotated onto XZ via rotateX(PI/2): shape X -> X, shape Y -> Z).
  */
@@ -790,12 +864,103 @@ export function buildIslandEnvironment(
   sternWake.position.set(0, -3.01, -98);
   root.add(sternWake);
 
+  // 9. Tall Stainless Flagpole & Live Waving Pakistani Flag on Port Foredeck
+  const flagAssembly = new THREE.Group();
+  flagAssembly.position.set(-15.5, -2.01, 41.5);
+  yachtGroup.add(flagAssembly);
+
+  const flagBaseCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.56, 0.32, 16),
+    darkTrimMat,
+  );
+  flagBaseCollar.position.y = 0.16;
+  flagAssembly.add(flagBaseCollar);
+
+  const poleHeight = 11.4;
+  const flagPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.085, 0.16, poleHeight, 16),
+    chromeRailMat,
+  );
+  flagPole.position.y = poleHeight * 0.5;
+  flagPole.castShadow = !isSoftwareGl;
+  flagAssembly.add(flagPole);
+
+  const brassFinialMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    metalness: 0.88,
+    roughness: 0.18,
+  });
+  const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 10), brassFinialMat);
+  finialOrb.position.y = poleHeight + 0.18;
+  flagAssembly.add(finialOrb);
+
+  const halyardCord = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, poleHeight - 0.6, 6),
+    cushionMat,
+  );
+  halyardCord.position.set(0.14, poleHeight * 0.5, 0);
+  flagAssembly.add(halyardCord);
+
+  const flagWidth = 5.7;
+  const flagHeight = 3.8;
+  const flagCenterY = poleHeight - flagHeight * 0.5 - 0.45;
+
+  [flagCenterY + flagHeight * 0.46, flagCenterY - flagHeight * 0.46].forEach((ringY) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.025, 8, 16), chromeRailMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(0.06, ringY, 0);
+    flagAssembly.add(ring);
+  });
+
+  const flagTex = createPakistaniFlagTexture();
+  disposableTextures.push(flagTex);
+
+  const flagGeo = new THREE.PlaneGeometry(flagWidth, flagHeight, isSoftwareGl ? 18 : 28, 12);
+  flagGeo.translate(flagWidth * 0.5, 0, 0);
+  const flagPosAttr = flagGeo.attributes.position as THREE.BufferAttribute;
+  const flagBasePositions = new Float32Array(flagPosAttr.array.length);
+  flagBasePositions.set(flagPosAttr.array as Float32Array);
+
+  const flagMat = new THREE.MeshStandardMaterial({
+    map: flagTex,
+    side: THREE.DoubleSide,
+    roughness: 0.68,
+    metalness: 0.04,
+  });
+  const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+  flagMesh.position.set(0.12, flagCenterY, 0);
+  flagMesh.rotation.y = -0.32;
+  flagMesh.castShadow = !isSoftwareGl;
+  flagAssembly.add(flagMesh);
+
   const update = (elapsed: number, waterVisible = true) => {
     sharedTime.value = elapsed;
     skyDome.uniforms.uTime.value = elapsed;
     oceanMesh.visible = waterVisible;
     if (waterVisible) {
       oceanMesh.material.uniforms['time'].value = elapsed * 0.55;
+
+      // Animate natural cloth ripples flowing from the pole hoist toward the fly end
+      const count = flagPosAttr.count;
+      for (let i = 0; i < count; i++) {
+        const bx = flagBasePositions[i * 3];
+        const by = flagBasePositions[i * 3 + 1];
+        const u = bx / flagWidth;
+        const pin = Math.pow(u, 1.15);
+
+        const primaryWave = Math.sin(u * 5.8 - elapsed * 4.4) * 0.58 * pin;
+        const crossWave = Math.sin(u * 10.6 - elapsed * 6.8 + by * 0.85) * 0.22 * pin;
+        const edgeFlutter = Math.cos(u * 17.5 - elapsed * 10.8 - by * 1.25) * 0.08 * pin * u;
+        const waveZ = primaryWave + crossWave + edgeFlutter;
+
+        const liftY = Math.sin(u * 4.6 - elapsed * 3.9) * 0.11 * pin - 0.12 * u * u;
+        const foreshorten = Math.min(0.45, Math.abs(waveZ) * 0.24) * pin;
+
+        flagPosAttr.setXYZ(i, bx - foreshorten, by + liftY, waveZ);
+      }
+      flagPosAttr.needsUpdate = true;
+      flagGeo.computeVertexNormals();
+      flagMesh.rotation.y = -0.32 + Math.sin(elapsed * 0.85) * 0.08;
     }
     radarBar.rotation.y = elapsed * 1.15;
   };

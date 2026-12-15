@@ -367,9 +367,9 @@ export function HomePage({
     }
 
     applyRouteSeo({
-      title: 'Team Terminators — Interactive 3D Engineering Portfolio',
+      title: 'Team Terminators — 3D Web & App Studio',
       description:
-        "Explore Team Terminators' interactive 3D engineering yacht studio, live desktop and mobile project previews, case studies, and direct team hiring.",
+        'Explore our 3D yacht studio, try live websites on phone and desktop views, meet our builders, and start a project with Team Terminators.',
       path: '/',
     });
   }, [tour.phase, activeDeveloper, activeProject]);
@@ -394,9 +394,9 @@ export function HomePage({
   const captionLine = useMemo(() => {
     if (isTourPlaying && activeCaption) return activeCaption;
     if (!isTourPlaying && scrollProgress > 0.04 && tour.phase !== 'room') {
-      if (tour.phase === 'drone') return 'Approaching Team Terminators Studio...';
-      if (tour.phase === 'gate') return 'Opening Lobby Entrance...';
-      if (tour.phase === 'atrium') return 'Entering Engineering Atrium...';
+      if (tour.phase === 'drone') return 'Sailing toward Team Terminators...';
+      if (tour.phase === 'gate') return 'Opening the front doors...';
+      if (tour.phase === 'atrium') return 'Stepping inside the studio...';
     }
     return '';
   }, [isTourPlaying, activeCaption, scrollProgress, tour.phase]);
@@ -427,7 +427,7 @@ export function HomePage({
       {/* Unboxed Editorial Portfolio Intro (bottom-safe on mobile so sky/yacht/sunset stay unobstructed, top-left on desktop) */}
       {showLandingHero && (
         <section
-          aria-label="Team Terminators Engineering Portfolio"
+          aria-label="Team Terminators Portfolio"
           className="pointer-events-none fixed inset-x-0 bottom-0 z-20 max-md:bg-gradient-to-t max-md:from-[#040710]/85 max-md:via-[#040710]/40 max-md:to-transparent max-md:px-4 max-md:pt-10 max-md:pb-[max(1rem,env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-auto md:left-10 md:top-[calc(var(--nav-h)+1.25rem)] md:max-w-md"
         >
           <p className="font-mono text-[11px] font-semibold tracking-wider text-[#7DD3FC] uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
@@ -438,8 +438,8 @@ export function HomePage({
             Team Terminators
           </h1>
           <p className="mt-1.5 hidden max-w-sm text-xs leading-relaxed text-[#E2E8F0] drop-shadow-[0_2px_10px_rgba(3,7,18,0.95)] sm:block sm:text-sm">
-            Multi-floor architectural engineering studio showcasing live web apps across desktop and
-            mobile viewports.
+            Explore our 3D sea studio. Scroll to step inside and try our live websites on desktop
+            and phone screens.
           </p>
           <div className="pointer-events-auto mt-3 flex flex-wrap items-center gap-2.5 sm:mt-4">
             <button
@@ -447,14 +447,14 @@ export function HomePage({
               onClick={() => jumpToRoom(0, 0)}
               className="cyber-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold"
             >
-              Enter 3D Studio
+              Step Inside 3D
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
             <Link
               to="/projects"
               className="cyber-btn-secondary inline-flex items-center px-3.5 py-2 text-xs font-semibold"
             >
-              All Projects
+              See All Work
             </Link>
             {onRequestProject && (
               <button
@@ -462,7 +462,7 @@ export function HomePage({
                 onClick={() => onRequestProject()}
                 className="cyber-btn-secondary inline-flex items-center px-3.5 py-2 text-xs font-semibold"
               >
-                Hire Team
+                Hire Us
               </button>
             )}
           </div>
@@ -479,7 +479,7 @@ export function HomePage({
             <span className="scroll-wheel-dot h-1.5 w-1 rounded-full bg-[#7DD3FC]" />
           </div>
           <span className="font-mono text-[10px] font-semibold tracking-widest text-[#CBD5E1] uppercase drop-shadow">
-            Scroll to Tour
+            Scroll to Explore
           </span>
         </div>
       )}
@@ -587,18 +587,18 @@ export function HomePage({
                       onChangeWallDisplayMode(wallDisplayMode === 'live' ? 'thumbnail' : 'live');
                       if (wallDisplayMode === 'live') onChangeInteractiveProjectId(null);
                     }}
-                    title="Switch 3D wall frame between Live Web App and Thumbnail"
+                    title="Switch wall screen between Live Site and Photo"
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-[#CBD5E1] transition-colors hover:bg-white/[0.08] hover:text-[#7DD3FC]"
                   >
                     {wallDisplayMode === 'live' ? (
                       <>
                         <Globe className="h-3.5 w-3.5 text-[#38BDF8]" />
-                        <span>Wall: Live</span>
+                        <span>Screen: Live</span>
                       </>
                     ) : (
                       <>
                         <ImageIcon className="h-3.5 w-3.5 text-[#38BDF8]" />
-                        <span>Wall: Photo</span>
+                        <span>Screen: Photo</span>
                       </>
                     )}
                   </button>
@@ -607,7 +607,7 @@ export function HomePage({
                     <button
                       type="button"
                       onClick={toggleWallInteractive}
-                      title="Scroll and click directly inside the live 3D wall preview (Esc to exit)"
+                      title="Use and click directly inside the 3D wall screen (press Esc to stop)"
                       className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
                         isWallInteractive
                           ? 'bg-gradient-to-r from-[#34D399] to-[#38BDF8] text-[#050811]'
@@ -615,7 +615,7 @@ export function HomePage({
                       }`}
                     >
                       <MousePointerClick className="h-3.5 w-3.5" />
-                      <span>{isWallInteractive ? 'Exit Live' : 'Interact'}</span>
+                      <span>{isWallInteractive ? 'Stop Using' : 'Use Screen'}</span>
                     </button>
                   )}
                 </div>
@@ -626,7 +626,7 @@ export function HomePage({
                     cyberAudio.playClick();
                     setDesktopPanelOpen((prev) => !prev);
                   }}
-                  title={desktopPanelOpen ? 'Hide side dossier' : 'Show side dossier'}
+                  title={desktopPanelOpen ? 'Hide side info' : 'Show side info'}
                   className={`hidden h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold transition-colors md:inline-flex ${
                     desktopPanelOpen
                       ? 'bg-white/12 text-[#7DD3FC]'
@@ -634,7 +634,7 @@ export function HomePage({
                   }`}
                 >
                   <PanelRight className="h-3.5 w-3.5" />
-                  <span>Details</span>
+                  <span>Info</span>
                 </button>
               </>
             )}

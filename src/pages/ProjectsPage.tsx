@@ -28,9 +28,9 @@ export function ProjectsPage({
 
   useEffect(() => {
     applyRouteSeo({
-      title: 'Projects & Live Apps — Team Terminators Portfolio',
+      title: 'Projects — Team Terminators',
       description:
-        'Browse production web applications, 3D spatial experiences, AI tools, and cybersecurity systems built by Team Terminators.',
+        'See all websites, 3D apps, AI tools, and security systems made by Team Terminators.',
       path: '/projects',
     });
   }, []);
@@ -63,9 +63,9 @@ export function ProjectsPage({
     <div className="relative z-10 mx-auto max-w-[1440px] px-6 py-14 lg:px-10">
       <div className="flex flex-col justify-between gap-6 border-b border-white/[0.08] pb-8 lg:flex-row lg:items-end">
         <div>
-          <p className="font-mono text-xs text-[#38BDF8] uppercase">Portfolio Archive</p>
+          <p className="font-mono text-xs text-[#38BDF8] uppercase">Our Work</p>
           <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            <TypewriterText text="Team Terminators Projects" speedMs={24} triggerOnView />
+            <TypewriterText text="All Projects" speedMs={24} triggerOnView />
           </h1>
         </div>
 
@@ -90,7 +90,7 @@ export function ProjectsPage({
               className="cyber-btn-primary inline-flex items-center gap-2 whitespace-nowrap px-5 py-2.5 text-xs font-bold"
             >
               <Code2 className="h-4 w-4" />
-              Post Project
+              Add Project
             </Link>
           )}
         </div>
@@ -138,7 +138,7 @@ export function ProjectsPage({
           <FolderKanban className="mx-auto h-10 w-10 text-[#38BDF8]" />
           <h2 className="font-display mt-4 text-xl font-bold text-white">
             {activeCategory === 'All'
-              ? 'No Projects Published Yet'
+              ? 'No Projects Added Yet'
               : `No Projects in ${activeCategory}`}
           </h2>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -147,7 +147,7 @@ export function ProjectsPage({
                 to="/studio"
                 className="cyber-btn-primary px-5 py-2.5 text-xs font-bold"
               >
-                Open Project Studio
+                Add a Project
               </Link>
             ) : (
               <Link

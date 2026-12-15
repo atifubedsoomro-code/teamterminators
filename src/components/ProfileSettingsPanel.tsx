@@ -221,7 +221,7 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
   if (loading) {
     return (
       <div className="rounded-2xl border border-[#314468] bg-[#151E31] p-8 text-sm text-[#94A3B8]">
-        Loading your developer profile...
+        Loading your profile...
       </div>
     );
   }
@@ -235,7 +235,7 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
               <UserCheck className="h-4 w-4 text-[#00F0FF]" />
-              <span>Profile Completion</span>
+              <span>Profile Progress</span>
             </div>
             <span className="font-mono text-xs font-bold text-[#00F0FF]">
               {completionPercent}%
@@ -249,11 +249,11 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
           </div>
           {missingFields.length > 0 ? (
             <p className="mt-2.5 text-xs text-[#94A3B8]">
-              Remaining to reach 100%: {missingFields.join(' · ')}
+              Still missing: {missingFields.join(' · ')}
             </p>
           ) : (
             <p className="mt-2.5 text-xs text-[#B8FF00]">
-              Profile complete. All portfolio details are visible on your 3D floor and Team card.
+              All done! Everything shows on your 3D floor and Team card.
             </p>
           )}
         </div>
@@ -406,7 +406,7 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
 
           <div>
             <label htmlFor="profBio" className="block text-xs font-medium text-[#CBD5E1]">
-              Developer Bio
+              About Me
             </label>
             <textarea
               id="profBio"
@@ -414,14 +414,14 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
               maxLength={1500}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="Share your engineering focus, shipped systems, and architecture approach..."
+              placeholder="Write a few lines about what you build and enjoy..."
               className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:border-[#00F0FF] focus:outline-none"
             />
           </div>
 
           <div>
             <label htmlFor="profSkills" className="block text-xs font-medium text-[#CBD5E1]">
-              Core Skills (comma separated, up to 12)
+              Skills (comma separated, up to 12)
             </label>
             <input
               id="profSkills"
@@ -528,18 +528,18 @@ export function ProfileSettingsPanel({ onProfileSaved }: ProfileSettingsPanelPro
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-[#00F0FF]" />
             <h2 className="font-display text-lg font-bold text-[#F8FAFC]">
-              Security &amp; Password
+              Change Password
             </h2>
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
-            Update your sign-in password anytime. Passwords must be at least 8 characters.
+            Update your password anytime (minimum 8 characters).
           </p>
 
           {adminLockedByEnv ? (
             <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-[#2A3B5E] bg-[#0F172A] p-4 text-xs text-[#CBD5E1]">
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#00F0FF]" />
               <span>
-                The Lead Admin passcode is managed by the server environment configuration.
+                The Team Lead password is set on the server.
               </span>
             </div>
           ) : (

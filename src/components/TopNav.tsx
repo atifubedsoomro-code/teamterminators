@@ -194,7 +194,7 @@ export function TopNav() {
                 )}
                 {user?.role === 'admin' && (
                   <Link to="/admin" className={mobileLinkClass(location.pathname === '/admin')}>
-                    Admin Console
+                    Admin Panel
                   </Link>
                 )}
                 <Link

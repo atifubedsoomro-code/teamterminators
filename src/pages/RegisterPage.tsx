@@ -80,14 +80,14 @@ export function RegisterPage() {
   return (
     <div className="relative z-10 mx-auto max-w-4xl px-6 py-16 lg:px-10">
       <div className="rounded-2xl border border-[#314468] bg-[#151E31] p-8 shadow-xl sm:p-10">
-        <p className="font-mono text-xs text-[#00F0FF] uppercase">Developer Onboarding</p>
+        <p className="font-mono text-xs text-[#00F0FF] uppercase">Join the Team</p>
         <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-balance text-[#F8FAFC] sm:text-4xl">
-          Register as a Team Terminators Developer
+          Register as a Developer
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#CBD5E1]">
-          Choose your own account password now. Once the{' '}
-          <strong className="text-[#F8FAFC]">Team Lead</strong> approves your profile, your floor
-          appears in the 3D building and you can sign in immediately with your chosen credentials.
+          Pick your password now. Once the{' '}
+          <strong className="text-[#F8FAFC]">Team Lead</strong> approves you, your own 3D floor will
+          appear and you can sign in right away.
         </p>
 
         {submittedEmail ? (
@@ -96,12 +96,12 @@ export function RegisterPage() {
               <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#B8FF00]" />
               <div>
                 <h2 className="font-display text-xl font-bold text-[#F8FAFC]">
-                  Application Sent to Team Lead
+                  Request Sent to Team Lead
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[#CBD5E1]">
                   Your request for <span className="font-mono text-[#00F0FF]">{submittedEmail}</span>{' '}
-                  is awaiting review. Once approved, sign in using your email and the password you
-                  created here.
+                  is waiting for approval. Once approved, sign in with your email and the password
+                  you picked here.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link to="/" className="cyber-btn-primary px-5 py-2.5 text-xs font-bold">
@@ -339,7 +339,7 @@ export function RegisterPage() {
 
             <div>
               <label htmlFor="motivation" className="block text-xs font-medium text-[#CBD5E1]">
-                Engineering Experience
+                Tell Us About Your Work
               </label>
               <textarea
                 id="motivation"
@@ -349,7 +349,7 @@ export function RegisterPage() {
                 rows={4}
                 value={motivation}
                 onChange={(e) => setMotivation(e.target.value)}
-                placeholder="Describe systems you have shipped and your core stack..."
+                placeholder="Share websites or apps you have built and the tools you use..."
                 className="mt-2 w-full rounded-xl border border-[#2A3B5E] bg-[#0F172A] px-4 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:border-[#00F0FF] focus:outline-none"
               />
             </div>
@@ -357,7 +357,7 @@ export function RegisterPage() {
             <div className="flex flex-col justify-between gap-4 border-t border-[#263552] pt-6 sm:flex-row sm:items-center">
               <p className="flex items-center gap-2 text-xs text-[#94A3B8]">
                 <Shield className="h-4 w-4 text-[#00F0FF]" />
-                Reviewed directly by Team Lead Admin
+                Checked directly by our Team Lead
               </p>
               <button
                 type="submit"
@@ -365,7 +365,7 @@ export function RegisterPage() {
                 className="cyber-btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap px-6 py-3 text-sm font-bold disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />
-                {submitting ? 'Submitting...' : 'Submit Registration'}
+                {submitting ? 'Sending...' : 'Send Request'}
               </button>
             </div>
           </form>

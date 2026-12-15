@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Archive,
   Check,
   Copy,
   ExternalLink,
@@ -9,6 +10,7 @@ import {
   Mail,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   ShieldAlert,
   Star,
@@ -23,11 +25,13 @@ import { fetchPublicFirestoreProjects } from '../lib/firestoreStore';
 import type {
   ApprovalEmailDispatch,
   ApprovedMemberPublic,
+  ClientInquiry,
+  InquiryStatus,
   MemberRequest,
   PortfolioProject,
 } from '../types';
 
-type AdminTab = 'projects' | 'requests' | 'team';
+type AdminTab = 'projects' | 'requests' | 'inquiries' | 'team';
 
 interface AdminDashboardPageProps {
   onDataUpdated?: () => void;
@@ -38,6 +42,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('projects');
   const [searchQuery, setSearchQuery] = useState('');
   const [requests, setRequests] = useState<MemberRequest[]>([]);
+  const [inquiries, setInquiries] = useState<ClientInquiry[]>([]);
   const [members, setMembers] = useState<ApprovedMemberPublic[]>([]);
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,9 +65,11 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
         const ovData = (await ovRes.json()) as {
           requests: MemberRequest[];
           members: ApprovedMemberPublic[];
+          inquiries?: ClientInquiry[];
         };
         setRequests(ovData.requests || []);
         setMembers(ovData.members || []);
+        setInquiries(ovData.inquiries || []);
       }
       const mergedMap = new Map<string, PortfolioProject>();
       for (const p of fsProjects) mergedMap.set(p.id, p);
@@ -99,7 +106,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
       });
       const data = (await resp.json()) as ApprovalEmailDispatch & { error?: string };
       if (!resp.ok) {
-        setError(data.error || 'Failed to approve request.');
+        setError(data.error || 'Could not approve this request.');
         return;
       }
       setDispatchInfo(data);
@@ -121,10 +128,46 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
       });
       if (!resp.ok) {
         const d = (await resp.json()) as { error?: string };
-        setError(d.error || 'Failed to decline request.');
+        setError(d.error || 'Could not decline this request.');
         return;
       }
       await loadData();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleUpdateInquiryStatus(inquiryId: string, status: InquiryStatus) {
+    if (user?.role !== 'admin') return;
+    setError('');
+    setBusyId(inquiryId);
+    try {
+      const resp = await apiFetch(`/api/admin/inquiries/${encodeURIComponent(inquiryId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (!resp.ok) {
+        setError('Could not update message status.');
+        return;
+      }
+      await loadData();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDeleteInquiry(inquiryId: string) {
+    if (user?.role !== 'admin') return;
+    setError('');
+    setBusyId(inquiryId);
+    try {
+      const resp = await apiFetch(`/api/admin/inquiries/${encodeURIComponent(inquiryId)}`, {
+        method: 'DELETE',
+      });
+      if (resp.ok) {
+        await loadData();
+      }
     } finally {
       setBusyId(null);
     }
@@ -184,6 +227,11 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
     [requests],
   );
 
+  const newInquiriesCount = useMemo(
+    () => inquiries.filter((i) => i.status === 'new').length,
+    [inquiries],
+  );
+
   const query = searchQuery.trim().toLowerCase();
 
   const filteredProjects = useMemo(() => {
@@ -206,6 +254,18 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
     );
   }, [pendingRequests, query]);
 
+  const filteredInquiries = useMemo(() => {
+    if (!query) return inquiries;
+    return inquiries.filter(
+      (i) =>
+        i.clientName.toLowerCase().includes(query) ||
+        i.clientEmail.toLowerCase().includes(query) ||
+        (i.company || '').toLowerCase().includes(query) ||
+        i.serviceScope.toLowerCase().includes(query) ||
+        i.projectBrief.toLowerCase().includes(query),
+    );
+  }, [inquiries, query]);
+
   const filteredMembers = useMemo(() => {
     if (!query) return members;
     return members.filter(
@@ -220,7 +280,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
     return (
       <div className="relative z-10 mx-auto max-w-2xl px-6 py-20">
         <div className="glass-studio-card rounded-3xl p-8 text-sm text-[#9FB0CA]">
-          Restoring your session...
+          Loading...
         </div>
       </div>
     );
@@ -233,11 +293,11 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
           <div className="flex items-center gap-3 text-[#FB7185]">
             <ShieldAlert className="h-6 w-6" />
             <h1 className="font-display text-2xl font-bold text-[#F8FAFC]">
-              Lead Admin Clearance Required
+              Admin Sign-In Needed
             </h1>
           </div>
           <p className="mt-3 text-sm text-[#CBD5E1]">
-            This console is restricted to the Team Terminators Lead Admin.
+            Only the Team Lead can open this admin page.
           </p>
           <Link
             to="/login"
@@ -252,16 +312,16 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
 
   return (
     <div className="relative z-10 mx-auto max-w-[1160px] px-4 py-8 sm:px-6">
-      {/* Floating Rounded Transparent Header */}
+      {/* Floating Header */}
       <div className="glass-studio-card flex flex-col justify-between gap-4 rounded-3xl px-6 py-5 sm:flex-row sm:items-center sm:px-8">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs text-[#9FB0CA]">
-            <span className="text-[#38BDF8]">Admin Console</span>
+            <span className="text-[#38BDF8]">Admin Panel</span>
             <span aria-hidden="true">·</span>
             <span className="truncate font-mono">{user.email}</span>
           </div>
           <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-[#F8FAFC] sm:text-3xl">
-            Portfolio &amp; Team Management
+            Manage Site &amp; Team
           </h1>
         </div>
 
@@ -271,14 +331,14 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
             className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.14] bg-white/[0.05] px-4 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/50 hover:text-white"
           >
             <UserCog className="h-3.5 w-3.5 text-[#38BDF8]" />
-            Profile
+            My Profile
           </Link>
           <Link
             to="/studio"
             className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#38BDF8] to-[#818CF8] px-4 text-xs font-bold text-[#050814] shadow-[0_6px_20px_rgba(56,189,248,0.25)] transition-all hover:brightness-110"
           >
             <Plus className="h-3.5 w-3.5" />
-            New Project
+            Add Project
           </Link>
           <button
             type="button"
@@ -308,17 +368,17 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
             <div>
               <p className="font-mono text-xs font-semibold text-[#34D399]">
                 {dispatchInfo.emailDispatchedVia === 'smtp'
-                  ? 'Member Approved · Email Delivered'
-                  : 'Member Approved · Dispatch Ready'}
+                  ? 'Member Approved · Email Sent'
+                  : 'Member Approved · Ready to Email'}
               </p>
               <h2 className="font-display mt-1 text-lg font-bold text-[#F8FAFC]">
-                Onboarding Packet for {dispatchInfo.member.fullName}
+                Welcome Message for {dispatchInfo.member.fullName}
               </h2>
               <p className="mt-1 font-mono text-xs text-[#9FB0CA]">
                 {dispatchInfo.member.email} ·{' '}
                 {dispatchInfo.usesApplicantPassword
-                  ? 'Uses registration password'
-                  : 'Account activated'}
+                  ? 'Uses the password they chose'
+                  : 'Account is now active'}
               </p>
             </div>
 
@@ -341,7 +401,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
               <button
                 type="button"
                 onClick={() => setDispatchInfo(null)}
-                aria-label="Close dispatch summary"
+                aria-label="Close message box"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.05] text-[#9FB0CA] hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
@@ -355,17 +415,18 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
         </div>
       )}
 
-      {/* Minimal Floating Filter & Segmented Switcher */}
+      {/* Minimal Floating Filter & Tabs */}
       <div className="mt-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div
-          className="inline-flex w-fit items-center gap-1 rounded-full border border-white/[0.12] bg-[#070C18]/50 p-1 backdrop-blur-xl"
+          className="inline-flex w-fit flex-wrap items-center gap-1 rounded-full border border-white/[0.12] bg-[#070C18]/50 p-1 backdrop-blur-xl"
           role="tablist"
           aria-label="Admin sections"
         >
           {(
             [
               { id: 'projects', label: 'Projects', count: projects.length },
-              { id: 'requests', label: 'Requests', count: pendingRequests.length },
+              { id: 'requests', label: 'Join Requests', count: pendingRequests.length },
+              { id: 'inquiries', label: 'Client Messages', count: newInquiriesCount },
               { id: 'team', label: 'Team', count: members.length },
             ] as const
           ).map((tab) => {
@@ -402,14 +463,14 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search ${activeTab}...`}
-            aria-label={`Search ${activeTab}`}
+            placeholder="Search..."
+            aria-label="Search current tab"
             className="h-10 w-full rounded-full border border-white/[0.12] bg-[#070C18]/50 pr-4 pl-9 text-xs text-[#F8FAFC] placeholder-[#7D90AD] backdrop-blur-xl focus:border-[#38BDF8]/60 focus:outline-none"
           />
         </div>
       </div>
 
-      {/* Main Floating Rounded Translucent Surface */}
+      {/* Main Content Card */}
       <div className="glass-studio-card mt-4 overflow-hidden rounded-3xl">
         {loading ? (
           <div className="space-y-3 p-6">
@@ -421,9 +482,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
           filteredProjects.length === 0 ? (
             <div className="p-10 text-center">
               <p className="text-sm text-[#CBD5E1]">
-                {query
-                  ? 'No projects match your search.'
-                  : 'No portfolio projects published yet.'}
+                {query ? 'No projects found.' : 'No projects added yet.'}
               </p>
               {!query && (
                 <Link
@@ -431,7 +490,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                   className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#38BDF8] to-[#818CF8] px-4 text-xs font-bold text-[#050814]"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Publish First Project
+                  Add First Project
                 </Link>
               )}
             </div>
@@ -441,17 +500,14 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                 <thead className="border-b border-white/[0.08] text-[11px] font-medium text-[#7D90AD]">
                   <tr>
                     <th className="px-6 py-3.5 font-medium">Project</th>
-                    <th className="px-4 py-3.5 font-medium">Author</th>
-                    <th className="px-4 py-3.5 font-medium">Visibility</th>
+                    <th className="px-4 py-3.5 font-medium">Made By</th>
+                    <th className="px-4 py-3.5 font-medium">Status</th>
                     <th className="px-6 py-3.5 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06]">
                   {filteredProjects.map((p) => (
-                    <tr
-                      key={p.id}
-                      className="transition-colors hover:bg-white/[0.03]"
-                    >
+                    <tr key={p.id} className="transition-colors hover:bg-white/[0.03]">
                       <td className="px-6 py-3.5">
                         <Link
                           to={`/projects/${p.id}`}
@@ -468,9 +524,9 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                       <td className="px-4 py-3.5 text-[#CBD5E1]">{p.authorName}</td>
                       <td className="px-4 py-3.5 font-mono text-[11px]">
                         {p.featured ? (
-                          <span className="text-[#34D399]">Featured</span>
+                          <span className="text-[#34D399]">Top Pick</span>
                         ) : (
-                          <span className="text-[#7D90AD]">Standard</span>
+                          <span className="text-[#7D90AD]">Normal</span>
                         )}
                       </td>
                       <td className="px-6 py-3.5 text-right">
@@ -478,18 +534,18 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                           <button
                             type="button"
                             onClick={() => setPreviewProject(p)}
-                            title="Inspect live desktop & mobile preview"
+                            title="Preview app"
                             className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.05] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/50 hover:text-white"
                           >
                             <Eye className="h-3 w-3 text-[#38BDF8]" />
-                            View
+                            Preview
                           </button>
                           <a
                             href={p.liveUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`Open ${p.title} live website`}
-                            title="Open live site in new tab"
+                            title="Open live website"
                             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.05] text-[#CBD5E1] transition-colors hover:border-[#38BDF8]/50 hover:text-[#38BDF8]"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
@@ -511,7 +567,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                                 p.featured ? 'fill-[#34D399] text-[#34D399]' : ''
                               }`}
                             />
-                            {p.featured ? 'Unfeature' : 'Feature'}
+                            {p.featured ? 'Featured' : 'Feature'}
                           </button>
                           <button
                             type="button"
@@ -532,9 +588,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
         ) : activeTab === 'requests' ? (
           filteredRequests.length === 0 ? (
             <div className="p-10 text-center text-sm text-[#9FB0CA]">
-              {query
-                ? 'No pending requests match your search.'
-                : 'No pending registration requests right now.'}
+              {query ? 'No requests found.' : 'No new join requests right now.'}
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06]">
@@ -563,7 +617,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-xs font-medium text-[#7DD3FC] hover:underline"
                       >
-                        Applicant Portfolio
+                        Portfolio Link
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
@@ -593,11 +647,127 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
               ))}
             </div>
           )
+        ) : activeTab === 'inquiries' ? (
+          filteredInquiries.length === 0 ? (
+            <div className="p-10 text-center text-sm text-[#9FB0CA]">
+              {query ? 'No client messages found.' : 'No client project messages yet.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {filteredInquiries.map((inq) => {
+                const replySubject = encodeURIComponent(
+                  `Re: Your ${inq.serviceScope} project with Team Terminators`,
+                );
+                return (
+                  <div
+                    key={inq.id}
+                    className="flex flex-col justify-between gap-4 p-6 transition-colors hover:bg-white/[0.02] lg:flex-row lg:items-center"
+                  >
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#9FB0CA]">
+                        <span className="font-display text-base font-bold text-[#F8FAFC]">
+                          {inq.clientName}
+                        </span>
+                        {inq.company && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#E2E8F0]">{inq.company}</span>
+                          </>
+                        )}
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono text-[#7D90AD]">{inq.clientEmail}</span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={`font-mono text-[11px] font-semibold ${
+                            inq.status === 'new'
+                              ? 'text-[#34D399]'
+                              : inq.status === 'reviewed'
+                                ? 'text-[#38BDF8]'
+                                : 'text-[#7D90AD]'
+                          }`}
+                        >
+                          {inq.status === 'new'
+                            ? 'New'
+                            : inq.status === 'reviewed'
+                              ? 'Read'
+                              : 'Archived'}
+                        </span>
+                      </div>
+
+                      <p className="text-xs font-medium text-[#7DD3FC]">
+                        {[
+                          inq.serviceScope,
+                          inq.preferredDeveloperName ? `For ${inq.preferredDeveloperName}` : 'Any Team Member',
+                          inq.budgetRange,
+                          inq.timeline,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+
+                      <p className="max-w-3xl text-xs leading-relaxed text-[#CBD5E1]">
+                        {inq.projectBrief}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <a
+                        href={`mailto:${inq.clientEmail}?subject=${replySubject}`}
+                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#38BDF8] to-[#818CF8] px-3.5 text-xs font-bold text-[#050814]"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        Reply
+                      </a>
+                      {inq.status === 'new' && (
+                        <button
+                          type="button"
+                          disabled={busyId === inq.id}
+                          onClick={() => void handleUpdateInquiryStatus(inq.id, 'reviewed')}
+                          className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.05] px-3 text-xs font-medium text-[#E2E8F0] hover:border-[#38BDF8]/50"
+                        >
+                          <Check className="h-3.5 w-3.5 text-[#34D399]" />
+                          Mark Read
+                        </button>
+                      )}
+                      {inq.status !== 'archived' ? (
+                        <button
+                          type="button"
+                          disabled={busyId === inq.id}
+                          onClick={() => void handleUpdateInquiryStatus(inq.id, 'archived')}
+                          className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.05] px-3 text-xs font-medium text-[#CBD5E1] hover:border-white/25"
+                        >
+                          <Archive className="h-3.5 w-3.5" />
+                          Archive
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyId === inq.id}
+                          onClick={() => void handleUpdateInquiryStatus(inq.id, 'new')}
+                          className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.05] px-3 text-xs font-medium text-[#CBD5E1] hover:border-[#38BDF8]/50"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reopen
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busyId === inq.id}
+                        onClick={() => void handleDeleteInquiry(inq.id)}
+                        aria-label={`Delete message from ${inq.clientName}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#F43F5E]/30 bg-[#F43F5E]/10 text-[#FDA4AF] transition-colors hover:bg-[#F43F5E]/25 hover:text-white"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
         ) : filteredMembers.length === 0 ? (
           <div className="p-10 text-center text-sm text-[#9FB0CA]">
-            {query
-              ? 'No team members match your search.'
-              : 'Approved team members will appear here.'}
+            {query ? 'No team members found.' : 'Approved team members will show up here.'}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -606,7 +776,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                 <tr>
                   <th className="px-6 py-3.5 font-medium">Member</th>
                   <th className="px-4 py-3.5 font-medium">Email</th>
-                  <th className="px-4 py-3.5 font-medium">Specialty</th>
+                  <th className="px-4 py-3.5 font-medium">Role</th>
                   <th className="px-4 py-3.5 font-medium">Status</th>
                   <th className="px-6 py-3.5 text-right font-medium">Access</th>
                 </tr>
@@ -626,7 +796,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                     <td className="px-4 py-3.5 text-[#9FB0CA]">{m.specialty}</td>
                     <td className="px-4 py-3.5 font-mono text-[11px]">
                       <span className={m.status === 'active' ? 'text-[#34D399]' : 'text-[#FB7185]'}>
-                        {m.status === 'active' ? 'Active' : 'Revoked'}
+                        {m.status === 'active' ? 'Active' : 'Paused'}
                       </span>
                     </td>
                     <td className="px-6 py-3.5 text-right">
@@ -635,7 +805,7 @@ export function AdminDashboardPage({ onDataUpdated }: AdminDashboardPageProps) {
                         onClick={() => void handleToggleMemberStatus(m)}
                         className="inline-flex h-8 items-center rounded-full border border-white/[0.12] bg-white/[0.05] px-3.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/50 hover:text-white"
                       >
-                        {m.status === 'active' ? 'Revoke' : 'Restore'}
+                        {m.status === 'active' ? 'Pause Access' : 'Restore Access'}
                       </button>
                     </td>
                   </tr>

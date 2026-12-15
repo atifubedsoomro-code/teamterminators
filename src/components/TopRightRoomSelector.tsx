@@ -46,7 +46,7 @@ export function TopRightRoomSelector({
     : activePhase === 'gate'
       ? 'Entrance'
       : activePhase === 'atrium'
-        ? 'Atrium'
+        ? 'Main Hall'
         : 'Floors';
 
   return (
@@ -90,7 +90,7 @@ export function TopRightRoomSelector({
             }`}
           >
             <Compass className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
-            <span>Building Overview</span>
+            <span>Outside View</span>
           </button>
 
           <div className="my-1.5 border-t border-white/[0.08]" />

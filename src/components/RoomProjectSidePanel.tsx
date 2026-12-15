@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   Image as ImageIcon,
   PanelRightClose,
   Pencil,
+  Share2,
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -56,6 +58,7 @@ export function RoomProjectSidePanel({
   const [previewMode, setPreviewMode] = useState<'live' | 'screenshot'>('live');
   const [imgFailed, setImgFailed] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [collapsed, setCollapsed] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
   );
@@ -69,7 +72,20 @@ export function RoomProjectSidePanel({
     setPreviewMode(isPhone && firstShot ? 'screenshot' : 'live');
     setImgFailed(false);
     setDescExpanded(false);
+    setCopiedLink(false);
   }, [project?.id, firstShot]);
+
+  async function handleCopyShareLink() {
+    if (!project) return;
+    try {
+      const sharePath = getRoomProjectPath(developer, project);
+      await navigator.clipboard.writeText(`${window.location.origin}${sharePath}`);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Ignore clipboard failures in restricted frames
+    }
+  }
 
   const roomHeading = developer.fullName;
   const hasPrevRoom = roomIndex > 0;
@@ -83,7 +99,7 @@ export function RoomProjectSidePanel({
         collapsed ? 'max-h-[20svh]' : 'max-h-[44svh]'
       }`}
     >
-      {/* Luminous Translucent Accent Line */}
+      {/* Accent Top Bar */}
       <div
         className="h-[2px] w-full shrink-0 opacity-90"
         style={{
@@ -92,7 +108,7 @@ export function RoomProjectSidePanel({
         aria-hidden="true"
       />
 
-      {/* Translucent Header */}
+      {/* Header */}
       <div
         className={`shrink-0 bg-white/[0.02] px-3.5 py-2.5 md:px-5 md:pt-3.5 md:pb-3 ${
           collapsed ? 'md:border-b md:border-white/[0.08]' : 'border-b border-white/[0.08]'
@@ -115,7 +131,13 @@ export function RoomProjectSidePanel({
                 </span>
               )}
               {onOpenDeveloperBio && (
-                <span className={collapsed ? 'hidden md:inline-flex md:items-center md:gap-2' : 'inline-flex items-center gap-1.5'}>
+                <span
+                  className={
+                    collapsed
+                      ? 'hidden md:inline-flex md:items-center md:gap-2'
+                      : 'inline-flex items-center gap-1.5'
+                  }
+                >
                   <span aria-hidden="true">·</span>
                   <button
                     type="button"
@@ -123,7 +145,7 @@ export function RoomProjectSidePanel({
                     className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-[#E2E8F0] transition-colors hover:text-[#38BDF8]"
                   >
                     <User className="h-3 w-3 text-[#38BDF8]" />
-                    <span>Profile</span>
+                    <span>About</span>
                   </button>
                 </span>
               )}
@@ -141,7 +163,8 @@ export function RoomProjectSidePanel({
                 collapsed ? 'hidden md:block' : ''
               }`}
             >
-              {developer.specialty} · {project ? getRoomProjectPath(developer, project) : getRoomPath(developer)}
+              {developer.specialty} ·{' '}
+              {project ? getRoomProjectPath(developer, project) : getRoomPath(developer)}
             </p>
           </div>
 
@@ -150,17 +173,17 @@ export function RoomProjectSidePanel({
               <button
                 type="button"
                 onClick={() => onBreachSelect(project)}
-                aria-label={`Inspect ${project.title}`}
+                aria-label={`Open ${project.title}`}
                 className="cyber-btn-primary inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-bold md:hidden"
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span>Inspect</span>
+                <span>Open</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setCollapsed((prev) => !prev)}
-              aria-label={collapsed ? 'Expand project details' : 'Collapse project details'}
+              aria-label={collapsed ? 'Show more details' : 'Show less'}
               aria-expanded={!collapsed}
               className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8] md:hidden"
             >
@@ -170,7 +193,7 @@ export function RoomProjectSidePanel({
               <button
                 type="button"
                 onClick={onPrevRoom}
-                aria-label="Previous developer floor"
+                aria-label="Previous floor"
                 className="cyber-icon-btn inline-flex h-8 w-8 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -180,7 +203,7 @@ export function RoomProjectSidePanel({
               <button
                 type="button"
                 onClick={onNextRoom}
-                aria-label="Next developer floor"
+                aria-label="Next floor"
                 className={`cyber-btn-secondary inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold ${
                   collapsed ? 'max-md:w-8 max-md:justify-center max-md:px-0' : ''
                 }`}
@@ -193,8 +216,8 @@ export function RoomProjectSidePanel({
               <button
                 type="button"
                 onClick={onCloseDesktop}
-                aria-label="Minimize side panel"
-                title="Minimize side panel to view full 3D room"
+                aria-label="Hide side panel"
+                title="Hide panel to see full 3D room"
                 className="cyber-icon-btn hidden h-8 w-8 items-center justify-center text-[#94A3B8] hover:text-[#38BDF8] md:inline-flex"
               >
                 <PanelRightClose className="h-4 w-4" />
@@ -204,7 +227,7 @@ export function RoomProjectSidePanel({
         </div>
       </div>
 
-      {/* Scrollable Glass Dossier Body */}
+      {/* Scrollable Body */}
       <div
         className={`min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-3.5 md:px-5 ${
           collapsed ? 'max-md:hidden' : ''
@@ -252,7 +275,7 @@ export function RoomProjectSidePanel({
               </p>
             </div>
 
-            {/* Translucent Frosted Viewport Frame (Desktop only — mobile already sees live 3D wall & Inspect) */}
+            {/* Desktop Viewport Frame */}
             <div className="hidden overflow-hidden rounded-xl border border-white/[0.12] bg-[#060B16]/65 shadow-inner md:block">
               <div className="flex h-8 items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-2.5">
                 <div className="flex min-w-0 items-center gap-1.5">
@@ -266,7 +289,7 @@ export function RoomProjectSidePanel({
                   <button
                     type="button"
                     onClick={() => setPreviewMode('live')}
-                    aria-label="Show live app preview"
+                    aria-label="Show live site"
                     className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                       previewMode === 'live'
                         ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
@@ -279,7 +302,7 @@ export function RoomProjectSidePanel({
                   <button
                     type="button"
                     onClick={() => setPreviewMode('screenshot')}
-                    aria-label="Show thumbnail photo"
+                    aria-label="Show photo"
                     className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                       previewMode === 'screenshot'
                         ? 'bg-gradient-to-r from-[#38BDF8] to-[#818CF8] text-[#050811]'
@@ -304,7 +327,7 @@ export function RoomProjectSidePanel({
                 ) : firstShot && !imgFailed ? (
                   <img
                     src={firstShot}
-                    alt={`${project.title} preview thumbnail`}
+                    alt={`${project.title} photo`}
                     referrerPolicy="no-referrer"
                     onError={() => setImgFailed(true)}
                     className="h-full w-full object-cover"
@@ -312,13 +335,13 @@ export function RoomProjectSidePanel({
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[#080E1C]/80 px-4 text-center">
                     <ImageIcon className="h-5 w-5 text-[#64748B]" />
-                    <span className="text-xs text-[#94A3B8]">No thumbnail uploaded</span>
+                    <span className="text-xs text-[#94A3B8]">No photo yet</span>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Translucent Overview & Capabilities Block */}
+            {/* Project Summary & Features */}
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
               <p
                 className={`text-xs leading-relaxed text-[#CBD5E1] ${
@@ -362,13 +385,13 @@ export function RoomProjectSidePanel({
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
             <p className="font-mono text-xs text-[#38BDF8]">{developer.specialty}</p>
             <p className="mt-2 text-xs leading-relaxed text-[#CBD5E1]">
-              No projects have been posted in this developer&apos;s room yet.
+              No projects added on this floor yet.
             </p>
           </div>
         )}
       </div>
 
-      {/* Translucent Footer Actions */}
+      {/* Footer Actions */}
       {project && (
         <div
           className={`shrink-0 border-t border-white/[0.08] bg-[#060B17]/45 px-4 py-3 md:px-5 ${
@@ -382,14 +405,27 @@ export function RoomProjectSidePanel({
               className="cyber-btn-primary inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-bold"
             >
               <Eye className="h-3.5 w-3.5" />
-              Inspect Responsive
+              Full View
             </button>
             <Link
               to={`/projects/${project.id}`}
               className="cyber-btn-secondary inline-flex items-center whitespace-nowrap px-3.5 py-2 text-xs font-semibold"
             >
-              Details
+              More Info
             </Link>
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink()}
+              aria-label={`Copy link to ${project.title}`}
+              title={copiedLink ? 'Link copied!' : 'Copy share link'}
+              className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
+            >
+              {copiedLink ? (
+                <Check className="h-4 w-4 text-[#34D399]" />
+              ) : (
+                <Share2 className="h-4 w-4" />
+              )}
+            </button>
             {user && (user.role === 'admin' || user.uid === project.authorUid) && (
               <Link
                 to={`/studio?edit=${encodeURIComponent(project.id)}`}
@@ -404,8 +440,8 @@ export function RoomProjectSidePanel({
               href={project.liveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`Open ${project.title} live site`}
-              title="Open live app"
+              aria-label={`Open ${project.title} live website`}
+              title="Open live website"
               className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
             >
               <ArrowUpRight className="h-4 w-4" />

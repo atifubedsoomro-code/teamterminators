@@ -349,7 +349,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
     return (
       <div className="relative z-10 mx-auto max-w-2xl px-6 py-20">
         <div className="glass-studio-card rounded-3xl p-8 text-sm text-[#9FB0CA] sm:p-10">
-          Restoring your session...
+          Loading...
         </div>
       </div>
     );
@@ -359,9 +359,9 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
     return (
       <div className="relative z-10 mx-auto max-w-2xl px-6 py-20">
         <div className="glass-studio-card rounded-3xl p-8 sm:p-10">
-          <p className="font-mono text-xs text-[#38BDF8] uppercase">Developer Studio</p>
+          <p className="font-mono text-xs text-[#38BDF8] uppercase">Team Studio</p>
           <h1 className="font-display mt-2 text-3xl font-bold text-[#F8FAFC]">
-            Member Sign In Required
+            Please Sign In First
           </h1>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link to="/login" className="cyber-btn-primary rounded-full px-5 py-2.5 text-xs font-bold">
@@ -381,7 +381,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
       <div className="glass-studio-card flex flex-col justify-between gap-4 rounded-3xl px-6 py-5 sm:flex-row sm:items-center sm:px-8">
         <div>
           <div className="flex items-center gap-2 text-xs text-[#9FB0CA]">
-            <span className="text-[#38BDF8]">Developer Studio</span>
+            <span className="text-[#38BDF8]">My Studio</span>
             <span aria-hidden="true">·</span>
             <span>{user.specialty}</span>
             <span aria-hidden="true">·</span>
@@ -389,10 +389,10 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
           </div>
           <h1 className="font-display mt-1 text-2xl font-bold text-[#F8FAFC] sm:text-3xl">
             {activeTab === 'profile'
-              ? 'Profile & Password Settings'
+              ? 'My Profile & Password'
               : editingProjectId
                 ? 'Edit Project'
-                : 'Post a Project'}
+                : 'Add a New Project'}
           </h1>
         </div>
 
@@ -561,7 +561,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
 
               <div>
                 <label htmlFor="projTagline" className="block text-xs font-medium text-[#CBD5E1]">
-                  One-Line Tagline
+                  Short Summary
                 </label>
                 <input
                   id="projTagline"
@@ -571,14 +571,14 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                   maxLength={200}
                   value={tagline}
                   onChange={(e) => setTagline(e.target.value)}
-                  placeholder="Short summary for the project card"
+                  placeholder="One short line about what this project does"
                   className="mt-2 w-full rounded-xl border border-white/15 bg-[#060A13]/65 px-4 py-2.5 text-sm text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                 />
               </div>
 
               <div>
                 <label htmlFor="projLiveUrl" className="block text-xs font-medium text-[#CBD5E1]">
-                  Live Web App URL (https://...)
+                  Website Link (https://...)
                 </label>
                 <input
                   id="projLiveUrl"
@@ -593,7 +593,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
 
               <div>
                 <label htmlFor="projDesc" className="block text-xs font-medium text-[#CBD5E1]">
-                  Technical Description
+                  About This Project
                 </label>
                 <textarea
                   id="projDesc"
@@ -603,7 +603,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                   rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Explain the system architecture and interactive features..."
+                  placeholder="Explain what it does and how people use it..."
                   className="mt-2 w-full rounded-xl border border-white/15 bg-[#060A13]/65 px-4 py-2.5 text-sm text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                 />
               </div>
@@ -611,7 +611,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
               {/* Bulletpoints Builder */}
               <div>
                 <label className="block text-xs font-medium text-[#CBD5E1]">
-                  Key Highlights ({bulletPoints.length}/8)
+                  Main Features ({bulletPoints.length}/8)
                 </label>
                 <div className="mt-2 flex gap-2">
                   <input
@@ -624,7 +624,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                         addBullet();
                       }
                     }}
-                    placeholder="Add a key highlight"
+                    placeholder="Add a main feature"
                     className="flex-1 rounded-xl border border-white/15 bg-[#060A13]/65 px-4 py-2 text-sm text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                   />
                   <button
@@ -799,7 +799,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
 
               <div>
                 <label htmlFor="techStack" className="block text-xs font-medium text-[#CBD5E1]">
-                  Tech Stack (comma separated)
+                  Tools Used (comma separated)
                 </label>
                 <input
                   id="techStack"
@@ -810,7 +810,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                 />
               </div>
 
-              {/* Collapsible Case Study, Impact Metrics & Client Testimonial */}
+              {/* Extra Details */}
               <div className="rounded-2xl border border-white/[0.1] bg-[#060A13]/40">
                 <button
                   type="button"
@@ -818,7 +818,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                   aria-expanded={caseStudyOpen}
                   className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#E2E8F0] hover:text-[#38BDF8]"
                 >
-                  <span>Case Study, Impact &amp; Client Credit (Optional)</span>
+                  <span>Client Name, Results &amp; Review (Optional)</span>
                   <ChevronDown
                     className={`h-4 w-4 text-[#7D90AD] transition-transform ${
                       caseStudyOpen ? 'rotate-180' : ''
@@ -830,7 +830,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
                         <label htmlFor="clientName" className="block text-xs font-medium text-[#CBD5E1]">
-                          Client / Partner
+                          Made For (Client Name)
                         </label>
                         <input
                           id="clientName"
@@ -844,7 +844,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                       </div>
                       <div>
                         <label htmlFor="impactMetric" className="block text-xs font-medium text-[#CBD5E1]">
-                          Measured Impact / Outcome
+                          Main Result
                         </label>
                         <input
                           id="impactMetric"
@@ -852,7 +852,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                           maxLength={120}
                           value={impactMetric}
                           onChange={(e) => setImpactMetric(e.target.value)}
-                          placeholder="e.g. Sub-45ms global API latency"
+                          placeholder="e.g. 2x faster checkout speed"
                           className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#060A13]/65 px-3.5 py-2 text-xs text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                         />
                       </div>
@@ -860,7 +860,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
 
                     <div>
                       <label htmlFor="archSummary" className="block text-xs font-medium text-[#CBD5E1]">
-                        Architecture &amp; Engineering Decisions
+                        How It Was Built
                       </label>
                       <textarea
                         id="archSummary"
@@ -868,7 +868,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                         maxLength={1200}
                         value={architectureSummary}
                         onChange={(e) => setArchitectureSummary(e.target.value)}
-                        placeholder="Summarize data flow, caching, security model, or scaling tradeoffs..."
+                        placeholder="Share how you built it and solved tough problems..."
                         className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#060A13]/65 px-3.5 py-2 text-xs text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                       />
                     </div>
@@ -876,7 +876,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
                         <label htmlFor="testimonialQuote" className="block text-xs font-medium text-[#CBD5E1]">
-                          Client Quote
+                          Client Review
                         </label>
                         <input
                           id="testimonialQuote"
@@ -884,13 +884,13 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                           maxLength={600}
                           value={testimonialQuote}
                           onChange={(e) => setTestimonialQuote(e.target.value)}
-                          placeholder="Verified client or stakeholder quote..."
+                          placeholder="What did the client say about your work?"
                           className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#060A13]/65 px-3.5 py-2 text-xs text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                         />
                       </div>
                       <div>
                         <label htmlFor="testimonialAuthor" className="block text-xs font-medium text-[#CBD5E1]">
-                          Quote Attribution
+                          Who Said It
                         </label>
                         <input
                           id="testimonialAuthor"
@@ -898,7 +898,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                           maxLength={120}
                           value={testimonialAuthor}
                           onChange={(e) => setTestimonialAuthor(e.target.value)}
-                          placeholder="e.g. Sara Khan, CTO"
+                          placeholder="e.g. Sara Khan, Founder"
                           className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#060A13]/65 px-3.5 py-2 text-xs text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                         />
                       </div>
@@ -915,7 +915,7 @@ export function PublishStudioPage({ onDataUpdated }: PublishStudioPageProps) {
                     onChange={(e) => setFeatured(e.target.checked)}
                     className="h-4 w-4 accent-[#38BDF8]"
                   />
-                  Mark as Featured Project
+                  Pin as Top Pick
                 </label>
               )}
 

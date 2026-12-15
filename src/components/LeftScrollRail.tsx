@@ -64,7 +64,7 @@ export function LeftScrollRail({
       },
       {
         key: 'atrium',
-        label: 'Atrium',
+        label: 'Main Hall',
         active: tour.phase === 'atrium',
         isMajor: false,
         onSelect: () => {

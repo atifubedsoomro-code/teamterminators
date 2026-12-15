@@ -68,7 +68,7 @@ export function LoginPage() {
     return (
       <div className="relative z-10 mx-auto max-w-xl px-6 py-16 lg:px-10">
         <div className="glass-studio-card rounded-2xl p-8 text-sm text-[#9FB0CA] sm:p-10">
-          Checking saved session...
+          Loading...
         </div>
       </div>
     );
@@ -77,9 +77,9 @@ export function LoginPage() {
   return (
     <div className="relative z-10 mx-auto max-w-xl px-6 py-16 lg:px-10">
       <div className="glass-studio-card rounded-2xl p-8 sm:p-10">
-        <p className="font-mono text-xs text-[#38BDF8] uppercase">Member Portal</p>
+        <p className="font-mono text-xs text-[#38BDF8] uppercase">Team Sign In</p>
         <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-[#F8FAFC]">
-          Sign In to Team Terminators
+          Sign In
         </h1>
 
         {error && (
@@ -215,7 +215,7 @@ export function LoginPage() {
                 onChange={(e) => setRememberMe(e.target.checked)}
                 className="h-4 w-4 rounded border-white/25 bg-[#060A13] accent-[#38BDF8]"
               />
-              <span>Remember login and keep me signed in (30 days)</span>
+              <span>Keep me signed in on this device</span>
             </label>
 
             <button

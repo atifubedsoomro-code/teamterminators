@@ -134,7 +134,7 @@ export function ContactTeamModal({
       <div className="glass-studio-card flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/[0.14] shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-6 py-5">
           <div>
-            <p className="font-mono text-xs text-[#38BDF8] uppercase">Work With Team Terminators</p>
+            <p className="font-mono text-xs text-[#38BDF8] uppercase">Work With Us</p>
             <h2 className="font-display mt-1 text-xl font-bold text-[#F8FAFC] sm:text-2xl">
               Start a Project
             </h2>
@@ -143,7 +143,7 @@ export function ContactTeamModal({
             ref={closeBtnRef}
             type="button"
             onClick={onClose}
-            aria-label="Close inquiry modal"
+            aria-label="Close message form"
             className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
           >
             <X className="h-4 w-4" />
@@ -155,18 +155,18 @@ export function ContactTeamModal({
             <div className="py-6 text-center">
               <CheckCircle2 className="mx-auto h-11 w-11 text-[#34D399]" />
               <h3 className="font-display mt-4 text-xl font-bold text-white">
-                Project Brief Received
+                Message Sent!
               </h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#CBD5E1]">
-                Thank you, {submitted.clientName}. Your {submitted.serviceScope} brief has been routed
-                to Team Lead Atif Ubed and our engineering roster.
+                Thanks, {submitted.clientName}. Your {submitted.serviceScope} message has been sent
+                to Team Lead Atif Ubed and our developers.
               </p>
               <button
                 type="button"
                 onClick={onClose}
                 className="cyber-btn-primary mt-6 rounded-full px-6 py-2.5 text-xs font-bold"
               >
-                Back to Portfolio
+                Done
               </button>
             </div>
           ) : (
@@ -233,7 +233,7 @@ export function ContactTeamModal({
 
                 <div>
                   <label htmlFor="inqScope" className="block text-xs font-medium text-[#CBD5E1]">
-                    Service Scope
+                    What Do You Need?
                   </label>
                   <select
                     id="inqScope"
@@ -253,7 +253,7 @@ export function ContactTeamModal({
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <label htmlFor="inqDev" className="block text-xs font-medium text-[#CBD5E1]">
-                    Preferred Engineer
+                    Developer (Optional)
                   </label>
                   <select
                     id="inqDev"
@@ -261,7 +261,7 @@ export function ContactTeamModal({
                     onChange={(e) => setPreferredDeveloperId(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#060A13]/65 px-3 py-2.5 text-xs text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                   >
-                    <option value="">Entire Team / Lead Match</option>
+                    <option value="">Any Team Member</option>
                     {developers.map((dev) => (
                       <option key={dev.id} value={dev.id}>
                         {dev.fullName}
@@ -272,7 +272,7 @@ export function ContactTeamModal({
 
                 <div>
                   <label htmlFor="inqBudget" className="block text-xs font-medium text-[#CBD5E1]">
-                    Budget Range
+                    Budget
                   </label>
                   <select
                     id="inqBudget"
@@ -290,7 +290,7 @@ export function ContactTeamModal({
 
                 <div>
                   <label htmlFor="inqTimeline" className="block text-xs font-medium text-[#CBD5E1]">
-                    Target Timeline
+                    When Do You Need It?
                   </label>
                   <select
                     id="inqTimeline"
@@ -309,7 +309,7 @@ export function ContactTeamModal({
 
               <div>
                 <label htmlFor="inqBrief" className="block text-xs font-medium text-[#CBD5E1]">
-                  Project Goals &amp; Architecture Notes
+                  Tell Us About Your Idea
                 </label>
                 <textarea
                   id="inqBrief"
@@ -319,7 +319,7 @@ export function ContactTeamModal({
                   rows={4}
                   value={projectBrief}
                   onChange={(e) => setProjectBrief(e.target.value)}
-                  placeholder="Describe what you want to build, key integrations, and success criteria..."
+                  placeholder="Share what you want to build and any key goals..."
                   className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#060A13]/65 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:border-[#38BDF8] focus:outline-none"
                 />
               </div>
@@ -338,7 +338,7 @@ export function ContactTeamModal({
                   className="cyber-btn-primary inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-bold disabled:opacity-50"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  {submitting ? 'Sending Brief...' : 'Send Project Inquiry'}
+                  {submitting ? 'Sending...' : 'Send Message'}
                 </button>
               </div>
             </form>

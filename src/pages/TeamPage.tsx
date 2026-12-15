@@ -35,30 +35,30 @@ const STUDIO_CAPABILITIES: Array<{
 }> = [
   {
     scope: 'Web Application',
-    title: 'Full-Stack Web Platforms',
-    summary: 'High-throughput React, TypeScript, and Node.js systems engineered for responsive speed and clean maintainability.',
-    deliverables: 'SaaS Portals · API Design · Real-Time Dashboards',
+    title: 'Websites & Web Apps',
+    summary: 'Fast, easy-to-use websites and custom web apps built with React, TypeScript, and Node.js.',
+    deliverables: 'Business Sites · Custom Dashboards · APIs',
     icon: Layers,
   },
   {
     scope: '3D & Spatial',
-    title: '3D Spatial & WebGL Experiences',
-    summary: 'Interactive Three.js product showcases, architectural tours, and hardware-adaptive browser graphics.',
-    deliverables: 'Three.js Scenes · Interactive Showrooms · Shaders',
+    title: 'Interactive 3D Websites',
+    summary: '3D product views and virtual spaces that run smoothly right inside your browser.',
+    deliverables: '3D Showrooms · Virtual Tours · Smooth Graphics',
     icon: Box,
   },
   {
     scope: 'AI & Automation',
-    title: 'AI Workflows & Smart Tooling',
-    summary: 'Multimodal Gemini integrations, structured automation pipelines, and responsive voice/agent interfaces.',
-    deliverables: 'Gemini SDK · Workflow Agents · Search Grounding',
+    title: 'AI Tools & Automation',
+    summary: 'Smart assistants, voice helpers, and automated workflows that save your team hours.',
+    deliverables: 'Smart Chat & Voice · Auto Workflows · Search Tools',
     icon: Cpu,
   },
   {
     scope: 'Cybersecurity',
-    title: 'Security & Cloud Architecture',
-    summary: 'Zero-trust RBAC, hardened session management, Firestore rule engineering, and production audits.',
-    deliverables: 'Auth & RBAC · Threat Hardening · Rule Audits',
+    title: 'Safety & Cloud Setup',
+    summary: 'Safe user logins, private data protection, and reliable cloud hosting checks.',
+    deliverables: 'Safe Logins · Access Control · Security Checks',
     icon: Shield,
   },
 ];
@@ -99,9 +99,9 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
 
   useEffect(() => {
     applyRouteSeo({
-      title: 'Engineering Team & Capabilities — Team Terminators',
+      title: 'Our Team — Team Terminators',
       description:
-        'Meet Lead Architect Atif Ubed and the Team Terminators engineering roster. Explore capabilities or start a project.',
+        'Meet Team Lead Atif Ubed and the developers at Team Terminators. See what we build or start a project with us.',
       path: '/team',
     });
   }, []);
@@ -132,11 +132,11 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
   }, []);
 
   const guidelines = [
-    'Live Preview Standard: Every published project must include a valid HTTPS live URL, screenshots, and a clear technical overview.',
-    'Zero-Trust Security: Never expose API keys, private credentials, or sensitive user data in public demos or client bundles.',
-    'Authentic Attribution: Only publish original engineering work or team collaborations with accurate contributor credits.',
-    'Performance & Accessibility: Optimize 3D scenes, images, and interactive layouts for responsive desktop and mobile viewports.',
-    'Collaborative Review: Respect peer code reviews and uphold Team Terminators engineering standards.',
+    'Working Live Link: Every project must have a working website link, photos, and a clear description.',
+    'Keep Secrets Safe: Never put private keys, passwords, or private user info in public demos.',
+    'Credit Honest Work: Only post projects you built or helped build with proper credit.',
+    'Fast on Every Screen: Make sure 3D scenes, images, and pages work well on phones and computers.',
+    'Respect the Team: Help each other in code reviews and keep quality high.',
   ];
 
   const leadAvatar = lead.photoURL || '/src/assets/images/avatar_atif_ubed_1797172737914.jpg';
@@ -145,7 +145,7 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
     <div className="relative z-10 mx-auto max-w-[1440px] px-6 py-14 lg:px-10">
       <div className="flex flex-col justify-between gap-6 border-b border-white/[0.08] pb-8 sm:flex-row sm:items-end">
         <div>
-          <p className="font-mono text-xs text-[#38BDF8] uppercase">Engineering Directory</p>
+          <p className="font-mono text-xs text-[#38BDF8] uppercase">Meet the Team</p>
           <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
             <TypewriterText text="Team Terminators" speedMs={24} triggerOnView />
           </h1>
@@ -220,7 +220,7 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
                   className="cyber-btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold"
                 >
                   <User className="h-3.5 w-3.5 text-[#00F0FF]" />
-                  Developer Profile
+                  About
                 </button>
               )}
               {onRequestProject && (
@@ -358,7 +358,7 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
                       className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold"
                     >
                       <User className="h-3.5 w-3.5 text-[#38BDF8]" />
-                      Profile
+                      About
                     </button>
                   )}
                   {onRequestProject && (
@@ -371,8 +371,8 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
                           contextLabel: `Project with ${m.fullName}`,
                         })
                       }
-                      aria-label={`Hire or inquire with ${m.fullName}`}
-                      title={`Start project with ${m.fullName}`}
+                      aria-label={`Hire or message ${m.fullName}`}
+                      title={`Start a project with ${m.fullName}`}
                       className="cyber-icon-btn inline-flex h-9 w-9 shrink-0 items-center justify-center text-[#CBD5E1] hover:text-[#38BDF8]"
                     >
                       <Send className="h-3.5 w-3.5" />
@@ -385,13 +385,13 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
         )}
       </section>
 
-      {/* Studio Capabilities */}
+      {/* What We Can Build */}
       <section className="mt-12">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
-            <p className="font-mono text-xs text-[#38BDF8] uppercase">What We Build</p>
+            <p className="font-mono text-xs text-[#38BDF8] uppercase">How We Help</p>
             <h2 className="font-display mt-1 text-2xl font-bold text-white">
-              Studio Capabilities
+              What We Build
             </h2>
           </div>
           {onRequestProject && (
@@ -400,7 +400,7 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
               onClick={() => onRequestProject({ serviceScope: 'Full Team Retainer' })}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7DD3FC] hover:text-white"
             >
-              Request Custom Architecture
+              Ask for a Custom Project
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
@@ -427,7 +427,7 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
                     onClick={() => onRequestProject({ serviceScope: cap.scope })}
                     className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8] hover:text-white"
                   >
-                    Inquire about {cap.scope}
+                    Ask About This
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 )}
@@ -437,11 +437,11 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
         </div>
       </section>
 
-      {/* Official Team Guidelines */}
+      {/* Team Rules */}
       <section className="glass-studio-card mt-12 rounded-2xl p-8">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-[#34D399]" />
-          <h2 className="font-display text-2xl font-bold text-white">Team Guidelines</h2>
+          <h2 className="font-display text-2xl font-bold text-white">Team Rules</h2>
         </div>
         <ol className="mt-5 space-y-3 text-sm leading-relaxed text-[#CBD5E1]">
           {guidelines.map((rule, idx) => (

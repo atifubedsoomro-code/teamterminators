@@ -76,6 +76,31 @@
           "type": "boolean",
           "description": "Whether the project appears in the featured hero grid"
         },
+        "clientName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional client or company name"
+        },
+        "impactMetric": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional measurable impact highlight"
+        },
+        "architectureSummary": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Optional simple explanation of how the project was built"
+        },
+        "testimonialQuote": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Optional client feedback quote"
+        },
+        "testimonialAuthor": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional name and role of the person quoted"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -307,6 +332,44 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ClientInquiry": {
+      "title": "ClientInquiry",
+      "description": "Client project message or hire request submitted to the Team Terminators admin panel.",
+      "type": "object",
+      "properties": {
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "clientEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "company": { "type": "string", "maxLength": 100 },
+        "serviceScope": {
+          "type": "string",
+          "enum": [
+            "Web Application",
+            "3D & Spatial",
+            "AI & Automation",
+            "Cybersecurity",
+            "Developer Tools",
+            "Full Team Retainer"
+          ]
+        },
+        "preferredDeveloperId": { "type": "string", "maxLength": 128 },
+        "preferredDeveloperName": { "type": "string", "maxLength": 100 },
+        "budgetRange": { "type": "string", "maxLength": 80 },
+        "timeline": { "type": "string", "maxLength": 80 },
+        "projectBrief": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "reviewed", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientName",
+        "clientEmail",
+        "serviceScope",
+        "projectBrief",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -329,6 +392,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Administrator registry for RBAC lookups."
+    },
+    "/clientInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ClientInquiry" },
+      "description": "Client inquiry messages submitted from the website for admin review."
     }
   }
 }

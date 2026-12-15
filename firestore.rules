@@ -87,8 +87,11 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'title', 'tagline', 'description', 'category', 'liveUrl',
-          'screenshots', 'bulletPoints', 'techStack', 'authorUid',
-          'authorName', 'authorRole', 'featured', 'createdAt', 'updatedAt'
+          'screenshots', 'bulletPoints', 'techStack',
+          'clientName', 'impactMetric', 'architectureSummary',
+          'testimonialQuote', 'testimonialAuthor',
+          'authorUid', 'authorName', 'authorRole', 'featured',
+          'createdAt', 'updatedAt'
         ]) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
         data.tagline is string && data.tagline.size() >= 4 && data.tagline.size() <= 200 &&
@@ -99,6 +102,11 @@ service cloud.firestore {
         isValidScreenshotList(data.screenshots) &&
         isValidStringList(data.bulletPoints, 8) &&
         isValidStringList(data.techStack, 8) &&
+        (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 100)) &&
+        (!('impactMetric' in data) || (data.impactMetric is string && data.impactMetric.size() <= 120)) &&
+        (!('architectureSummary' in data) || (data.architectureSummary is string && data.architectureSummary.size() <= 1200)) &&
+        (!('testimonialQuote' in data) || (data.testimonialQuote is string && data.testimonialQuote.size() <= 600)) &&
+        (!('testimonialAuthor' in data) || (data.testimonialAuthor is string && data.testimonialAuthor.size() <= 120)) &&
         isValidId(data.authorUid) &&
         data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
         data.authorRole is string && data.authorRole.size() >= 2 && data.authorRole.size() <= 80 &&
@@ -187,6 +195,34 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidClientInquiry(data) {
+      return data.keys().hasAll([
+          'clientName', 'clientEmail', 'serviceScope', 'projectBrief',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'clientName', 'clientEmail', 'company', 'serviceScope',
+          'preferredDeveloperId', 'preferredDeveloperName',
+          'budgetRange', 'timeline', 'projectBrief', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100 &&
+        data.clientEmail is string && data.clientEmail.size() >= 5 && data.clientEmail.size() <= 160 &&
+        (!('company' in data) || (data.company is string && data.company.size() <= 100)) &&
+        data.serviceScope in [
+          'Web Application', '3D & Spatial', 'AI & Automation',
+          'Cybersecurity', 'Developer Tools', 'Full Team Retainer'
+        ] &&
+        (!('preferredDeveloperId' in data) || (data.preferredDeveloperId is string && data.preferredDeveloperId.size() <= 128)) &&
+        (!('preferredDeveloperName' in data) || (data.preferredDeveloperName is string && data.preferredDeveloperName.size() <= 100)) &&
+        (!('budgetRange' in data) || (data.budgetRange is string && data.budgetRange.size() <= 80)) &&
+        (!('timeline' in data) || (data.timeline is string && data.timeline.size() <= 80)) &&
+        data.projectBrief is string && data.projectBrief.size() >= 10 && data.projectBrief.size() <= 2000 &&
+        data.status in ['new', 'reviewed', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Public Portfolio Projects ---
     match /projects/{projectId} {
       allow get: if isValidId(projectId);
@@ -212,8 +248,10 @@ service cloud.firestore {
             incoming().featured == existing().featured &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'tagline', 'description', 'category', 'liveUrl',
-              'screenshots', 'bulletPoints', 'techStack', 'authorName',
-              'authorRole', 'updatedAt'
+              'screenshots', 'bulletPoints', 'techStack',
+              'clientName', 'impactMetric', 'architectureSummary',
+              'testimonialQuote', 'testimonialAuthor',
+              'authorName', 'authorRole', 'updatedAt'
             ])
           )
         );
@@ -331,6 +369,24 @@ service cloud.firestore {
         isValidAdminRecord(incoming()) &&
         incoming().createdAt == request.time;
       allow delete: if false;
+    }
+
+    // --- Public Client Inquiries (Admin Read/Manage Only) ---
+    match /clientInquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId) &&
+        isValidClientInquiry(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(inquiryId) &&
+        isAdmin() &&
+        isValidClientInquiry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
     }
   }
 }
