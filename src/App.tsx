@@ -18,7 +18,12 @@ import { TopNav } from './components/TopNav';
 import { AuthProvider } from './context/AuthContext';
 import { GuideTourProvider } from './context/GuideTourContext';
 import { cyberAudio } from './lib/cyberAudio';
-import { buildDemoTeam, parseDemoCount } from './lib/demoTeam';
+import {
+  buildDemoTeam,
+  DEMO_PROJECTS_PER_DEVELOPER,
+  DEMO_STORY_COUNT,
+  parseDemoCount,
+} from './lib/demoTeam';
 import {
   fetchPublicFirestoreProfiles,
   fetchPublicFirestoreProjects,
@@ -60,6 +65,9 @@ const FALLBACK_LEAD: TeamMemberSummary = {
 function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const isDemoRoute =
+    location.pathname === '/demo' || location.pathname.startsWith('/demo/');
+  const routePrefix = isDemoRoute ? '/demo' : '';
   const isSecondaryRoute =
     location.pathname === '/projects' ||
     location.pathname.startsWith('/projects/') ||
@@ -144,20 +152,31 @@ function AppShell() {
     };
   }, []);
 
-  // Load live projects and active developers from backend + public Firestore store
-  const dataFetchBucket = isHome ? 'world' : location.pathname;
+  // Load live projects and active developers from backend + public Firestore store (or 5x5x5 /demo data)
+  const demoCountFromSearch = parseDemoCount(location.search);
+  const isDemoMode = isDemoRoute || demoCountFromSearch > 0;
+  const dataFetchBucket = isDemoMode
+    ? `demo:${isDemoRoute ? '5x5' : demoCountFromSearch}`
+    : isHome
+      ? 'world'
+      : location.pathname;
+
   useEffect(() => {
     let active = true;
     async function loadWorldData() {
-      const demoCount = parseDemoCount(window.location.search);
-      if (demoCount > 0) {
-        const demo = buildDemoTeam(demoCount);
-        setTeamMembers(demo.profiles.filter((p) => p.role !== 'admin'));
-        setProjects(demo.projects);
-        setDemoAdmin(demo.profiles.find((p) => p.role === 'admin') ?? null);
-        setWorldDataReady(true);
+      if (isDemoMode) {
+        const count = isDemoRoute ? DEMO_STORY_COUNT : demoCountFromSearch;
+        const demo = buildDemoTeam(count, DEMO_PROJECTS_PER_DEVELOPER);
+        if (active) {
+          setTeamMembers(demo.profiles.filter((p) => p.role !== 'admin'));
+          setProjects(demo.projects);
+          setDemoAdmin(demo.profiles.find((p) => p.role === 'admin') ?? null);
+          setWorldDataReady(true);
+        }
         return;
       }
+
+      setDemoAdmin(null);
 
       try {
         const [projRes, teamRes, fsProjects, fsProfiles] = await Promise.all([
@@ -215,7 +234,7 @@ function AppShell() {
     return () => {
       active = false;
     };
-  }, [dataFetchBucket, worldRefreshKey]);
+  }, [dataFetchBucket, worldRefreshKey, isDemoMode, isDemoRoute, demoCountFromSearch]);
 
   // Build per-floor developer profiles with authored projects mounted on their walls
   const developerProfiles: DeveloperRoomProfile[] = useMemo(() => {
@@ -262,10 +281,10 @@ function AppShell() {
       cyberAudio.playRoomSelect();
       const target = developerProfiles.find((d) => d.id === devId);
       if (target) {
-        navigate(getRoomPath(target));
+        navigate(getRoomPath(target, routePrefix));
       }
     },
-    [developerProfiles, navigate],
+    [developerProfiles, navigate, routePrefix],
   );
 
   const handleInspectProject = useCallback((project: PortfolioProject) => {
@@ -281,13 +300,13 @@ function AppShell() {
         cyberAudio.playClick();
         const match = findRoomForProject(developerProfiles, found);
         if (match) {
-          navigate(getRoomProjectPath(match.developer, found));
+          navigate(getRoomProjectPath(match.developer, found, routePrefix));
         }
         setInspectedDeveloperId(null);
         setInspectedProject(found);
       }
     },
-    [projects, developerProfiles, navigate],
+    [projects, developerProfiles, navigate, routePrefix],
   );
 
   const handleOpenDeveloperBio = useCallback((developerOrId: DeveloperRoomProfile | string) => {
@@ -324,6 +343,8 @@ function AppShell() {
       interactiveProjectId={interactiveProjectId}
       onChangeInteractiveProjectId={setInteractiveProjectId}
       hoverTarget={hoverTarget}
+      isDemoMode={isDemoMode}
+      routePrefix={routePrefix}
     />
   );
 
@@ -351,6 +372,9 @@ function AppShell() {
         <main className={isHome ? 'pointer-events-none' : undefined}>
           <Routes>
             <Route path="/" element={homePageElement} />
+            <Route path="/demo" element={homePageElement} />
+            <Route path="/demo/:roomSlug/:projectSlug" element={homePageElement} />
+            <Route path="/demo/:roomSlug" element={homePageElement} />
             <Route path="/rooms/:roomSlug/:projectSlug" element={homePageElement} />
             <Route path="/rooms/:roomSlug" element={homePageElement} />
             <Route

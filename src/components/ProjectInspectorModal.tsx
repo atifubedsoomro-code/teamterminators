@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Building2,
   Check,
@@ -29,6 +29,9 @@ export function ProjectInspectorModal({
   onClose,
 }: ProjectInspectorModalProps) {
   const { user } = useAuth();
+  const location = useLocation();
+  const routePrefix =
+    location.pathname === '/demo' || location.pathname.startsWith('/demo/') ? '/demo' : '';
   const [viewMode, setViewMode] = useState<'live' | 'screenshots'>('live');
   const [activeShot, setActiveShot] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -68,7 +71,9 @@ export function ProjectInspectorModal({
     ? project.screenshots
     : ['/src/assets/images/project_neural_grid_1797172738089.jpg'];
   const roomMatch = findRoomForProject(developers, project);
-  const roomProjectPath = roomMatch ? getRoomProjectPath(roomMatch.developer, project) : null;
+  const roomProjectPath = roomMatch
+    ? getRoomProjectPath(roomMatch.developer, project, routePrefix)
+    : null;
 
   async function handleCopyShareLink() {
     if (!project) return;

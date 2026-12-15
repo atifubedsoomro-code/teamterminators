@@ -1557,10 +1557,10 @@ export function buildDeveloperRoomMesh(
   plaqueMesh.position.set(0, -1.36 + height - 0.2, depth / 2 - 0.04);
   roomGroup.add(plaqueMesh);
 
-  // 3. Framed Portfolio Project Wall Displays (4 architectural frames)
+  // 3. Framed Portfolio Project Wall Displays (5 architectural frames)
   const frameSlots = [
     {
-      pos: new THREE.Vector3(-5.0, 1.45, -depth / 2 + 0.38),
+      pos: new THREE.Vector3(-5.2, 1.45, -depth / 2 + 0.38),
       rotY: 0,
       w: 4.35,
       h: 2.85,
@@ -1572,16 +1572,22 @@ export function buildDeveloperRoomMesh(
       h: 2.85,
     },
     {
-      pos: new THREE.Vector3(-width / 2 + 0.26, 1.35, -1.8),
+      pos: new THREE.Vector3(-width / 2 + 0.26, 1.35, -6.2),
       rotY: Math.PI / 2,
-      w: 3.95,
-      h: 2.58,
+      w: 3.85,
+      h: 2.52,
     },
     {
       pos: new THREE.Vector3(width / 2 - 0.26, 1.35, -3.8),
       rotY: -Math.PI / 2,
       w: 3.95,
       h: 2.58,
+    },
+    {
+      pos: new THREE.Vector3(-width / 2 + 0.26, 1.35, -1.2),
+      rotY: Math.PI / 2,
+      w: 3.85,
+      h: 2.52,
     },
   ];
 

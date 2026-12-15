@@ -32,6 +32,7 @@ interface RoomProjectSidePanelProps {
   onBreachSelect: (project: PortfolioProject) => void;
   onOpenDeveloperBio?: (developer: DeveloperRoomProfile) => void;
   onCloseDesktop?: () => void;
+  routePrefix?: string;
 }
 
 function getDisplayDomain(url: string): string {
@@ -53,6 +54,7 @@ export function RoomProjectSidePanel({
   onBreachSelect,
   onOpenDeveloperBio,
   onCloseDesktop,
+  routePrefix = '',
 }: RoomProjectSidePanelProps) {
   const { user } = useAuth();
   const [previewMode, setPreviewMode] = useState<'live' | 'screenshot'>('live');
@@ -78,7 +80,7 @@ export function RoomProjectSidePanel({
   async function handleCopyShareLink() {
     if (!project) return;
     try {
-      const sharePath = getRoomProjectPath(developer, project);
+      const sharePath = getRoomProjectPath(developer, project, routePrefix);
       await navigator.clipboard.writeText(`${window.location.origin}${sharePath}`);
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 2000);
@@ -164,7 +166,9 @@ export function RoomProjectSidePanel({
               }`}
             >
               {developer.specialty} ·{' '}
-              {project ? getRoomProjectPath(developer, project) : getRoomPath(developer)}
+              {project
+                ? getRoomProjectPath(developer, project, routePrefix)
+                : getRoomPath(developer, routePrefix)}
             </p>
           </div>
 

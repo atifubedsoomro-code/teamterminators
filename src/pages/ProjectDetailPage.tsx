@@ -15,6 +15,7 @@ import type { ContactModalDefaults } from '../components/ContactTeamModal';
 import { ResponsiveLivePreviewStage } from '../components/ResponsiveLivePreviewStage';
 import { TypewriterText } from '../components/TypewriterText';
 import { useAuth } from '../context/AuthContext';
+import { buildDemoTeam } from '../lib/demoTeam';
 import { displayAuthorName } from '../lib/displayAuthor';
 import { findRoomForProject, getRoomProjectPath } from '../lib/roomRoutes';
 import { applyRouteSeo } from '../lib/seo';
@@ -45,6 +46,16 @@ export function ProjectDetailPage({
         if (active && res.ok) {
           const data = (await res.json()) as { project: PortfolioProject };
           setProject(data.project);
+          return;
+        }
+        const fromLoadedDevs = developers.flatMap((d) => d.projects).find((p) => p.id === id);
+        if (active && fromLoadedDevs) {
+          setProject(fromLoadedDevs);
+          return;
+        }
+        if (active && id.startsWith('demo-project-')) {
+          const demoProj = buildDemoTeam(5, 5).projects.find((p) => p.id === id) ?? null;
+          if (demoProj) setProject(demoProj);
         }
       } finally {
         if (active) setLoading(false);
@@ -54,7 +65,7 @@ export function ProjectDetailPage({
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, developers]);
 
   useEffect(() => {
     if (!project) return;

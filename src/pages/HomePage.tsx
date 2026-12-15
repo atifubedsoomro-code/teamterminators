@@ -6,6 +6,7 @@ import {
   Compass,
   Globe,
   Image as ImageIcon,
+  Layers,
   Monitor,
   MousePointerClick,
   PanelRight,
@@ -22,6 +23,7 @@ import type {
   StudioHoverTarget,
   WallDisplayMode,
 } from '../components/CyberWorld3D';
+import { DemoShowcaseDrawer } from '../components/DemoShowcaseDrawer';
 import { LeftScrollRail } from '../components/LeftScrollRail';
 import { RoomProjectSidePanel } from '../components/RoomProjectSidePanel';
 import { TopRightRoomSelector } from '../components/TopRightRoomSelector';
@@ -52,6 +54,8 @@ interface HomePageProps {
   interactiveProjectId: string | null;
   onChangeInteractiveProjectId: (projectId: string | null) => void;
   hoverTarget: StudioHoverTarget | null;
+  isDemoMode?: boolean;
+  routePrefix?: string;
 }
 
 export function HomePage({
@@ -68,17 +72,22 @@ export function HomePage({
   interactiveProjectId,
   onChangeInteractiveProjectId,
   hoverTarget,
+  isDemoMode = false,
+  routePrefix = '',
 }: HomePageProps) {
   const { roomSlug, projectSlug } = useParams<{ roomSlug?: string; projectSlug?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const { isPlaying: isTourPlaying, activeCaption, toggleTour } = useGuideTour();
 
+  const homeRoot = routePrefix || '/';
+
   const [scrollProgress, setScrollProgress] = useState(0);
   const [muted, setMuted] = useState(() => cyberAudio.isMuted());
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [mobileCamOpen, setMobileCamOpen] = useState(false);
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
+  const [demoDirectoryOpen, setDemoDirectoryOpen] = useState(false);
 
   const prevGateOpenRef = useRef(false);
   const prevRoomIdxRef = useRef(-1);
@@ -234,7 +243,9 @@ export function HomePage({
       const dev = developers[roomIndex];
       if (syncUrl && dev) {
         const proj = dev.projects[projectIndex] ?? dev.projects[0];
-        const nextPath = proj ? getRoomProjectPath(dev, proj) : getRoomPath(dev);
+        const nextPath = proj
+          ? getRoomProjectPath(dev, proj, routePrefix)
+          : getRoomPath(dev, routePrefix);
         lastAppliedRouteRef.current = nextPath;
         if (location.pathname !== nextPath) {
           navigate(nextPath);
@@ -249,6 +260,7 @@ export function HomePage({
       navigate,
       onChangeCameraPreset,
       onChangeInteractiveProjectId,
+      routePrefix,
       scrollToProgress,
     ],
   );
@@ -256,12 +268,13 @@ export function HomePage({
   const jumpToDrone = useCallback(() => {
     onChangeCameraPreset('auto');
     onChangeInteractiveProjectId(null);
-    lastAppliedRouteRef.current = '/';
-    if (location.pathname !== '/') {
-      navigate('/');
+    lastAppliedRouteRef.current = homeRoot;
+    if (location.pathname !== homeRoot) {
+      navigate(homeRoot);
     }
     scrollToProgress(0, 'smooth');
   }, [
+    homeRoot,
     location.pathname,
     navigate,
     onChangeCameraPreset,
@@ -273,13 +286,20 @@ export function HomePage({
     (targetProgress: number) => {
       onChangeCameraPreset('auto');
       onChangeInteractiveProjectId(null);
-      if (targetProgress <= 0.02 && location.pathname !== '/') {
-        lastAppliedRouteRef.current = '/';
-        navigate('/');
+      if (targetProgress <= 0.02 && location.pathname !== homeRoot) {
+        lastAppliedRouteRef.current = homeRoot;
+        navigate(homeRoot);
       }
       scrollToProgress(targetProgress, 'smooth');
     },
-    [location.pathname, navigate, onChangeCameraPreset, onChangeInteractiveProjectId, scrollToProgress],
+    [
+      homeRoot,
+      location.pathname,
+      navigate,
+      onChangeCameraPreset,
+      onChangeInteractiveProjectId,
+      scrollToProgress,
+    ],
   );
 
   useEffect(() => {
@@ -293,15 +313,15 @@ export function HomePage({
         const targetP = getProgressForRoomProject(resolved.roomIndex, resolved.projectIndex);
         scrollToProgress(targetP, 'smooth');
       } else {
-        lastAppliedRouteRef.current = '/';
-        navigate('/', { replace: true });
+        lastAppliedRouteRef.current = homeRoot;
+        navigate(homeRoot, { replace: true });
         scrollToProgress(0, 'smooth');
       }
       return;
     }
 
     lastAppliedRouteRef.current = location.pathname;
-    if (location.pathname === '/' && window.scrollY > 40 && !isTourPlayingRef.current) {
+    if (location.pathname === homeRoot && window.scrollY > 40 && !isTourPlayingRef.current) {
       scrollToProgress(0, 'smooth');
     }
   }, [
@@ -309,6 +329,7 @@ export function HomePage({
     roomSlug,
     projectSlug,
     location.pathname,
+    homeRoot,
     developers,
     getProgressForRoomProject,
     navigate,
@@ -319,12 +340,14 @@ export function HomePage({
     if (!worldDataReady || developers.length === 0) return;
     if (Date.now() < programmaticScrollUntilRef.current) return;
 
-    let expectedPath = '/';
+    let expectedPath = homeRoot;
     if (tour.phase === 'room') {
       const dev = developers[tour.activeRoomIndex];
       if (dev) {
         const proj = dev.projects[tour.activeProjectIndex];
-        expectedPath = proj ? getRoomProjectPath(dev, proj) : getRoomPath(dev);
+        expectedPath = proj
+          ? getRoomProjectPath(dev, proj, routePrefix)
+          : getRoomPath(dev, routePrefix);
       }
     }
 
@@ -338,6 +361,8 @@ export function HomePage({
     tour.activeRoomIndex,
     tour.activeProjectIndex,
     developers,
+    homeRoot,
+    routePrefix,
     location.pathname,
     navigate,
   ]);
@@ -354,15 +379,25 @@ export function HomePage({
         applyRouteSeo({
           title: `${activeProject.title} · ${activeDeveloper.fullName} — Team Terminators`,
           description: `${activeProject.tagline} Built by ${activeDeveloper.fullName} (${activeDeveloper.specialty}).`,
-          path: getRoomProjectPath(activeDeveloper, activeProject),
+          path: getRoomProjectPath(activeDeveloper, activeProject, routePrefix),
         });
       } else {
         applyRouteSeo({
           title: `${activeDeveloper.fullName} · 3D Studio Floor — Team Terminators`,
           description: `${activeDeveloper.specialty}. Explore ${activeDeveloper.fullName}'s 3D engineering floor and live applications.`,
-          path: getRoomPath(activeDeveloper),
+          path: getRoomPath(activeDeveloper, routePrefix),
         });
       }
+      return;
+    }
+
+    if (isDemoMode) {
+      applyRouteSeo({
+        title: '5-Story 3D Demo · 5 Developers & 25 Live Apps — Team Terminators',
+        description:
+          'Interactive 5-story 3D yacht studio demo featuring 5 developers and 25 live web applications ready to explore.',
+        path: '/demo',
+      });
       return;
     }
 
@@ -372,7 +407,7 @@ export function HomePage({
         'Explore our 3D yacht studio, try live websites on phone and desktop views, meet our builders, and start a project with Team Terminators.',
       path: '/',
     });
-  }, [tour.phase, activeDeveloper, activeProject]);
+  }, [tour.phase, activeDeveloper, activeProject, isDemoMode, routePrefix]);
 
   const isWallInteractive = Boolean(
     activeProject && interactiveProjectId === activeProject.id && wallDisplayMode === 'live',
@@ -431,15 +466,18 @@ export function HomePage({
           className="pointer-events-none fixed inset-x-0 bottom-0 z-20 max-md:bg-gradient-to-t max-md:from-[#040710]/85 max-md:via-[#040710]/40 max-md:to-transparent max-md:px-4 max-md:pt-10 max-md:pb-[max(1rem,env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-auto md:left-10 md:top-[calc(var(--nav-h)+1.25rem)] md:max-w-md"
         >
           <p className="font-mono text-[11px] font-semibold tracking-wider text-[#7DD3FC] uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-            {developers.length} {developers.length === 1 ? 'Floor' : 'Floors'} · {totalProjects}{' '}
-            Live {totalProjects === 1 ? 'App' : 'Apps'}
+            {isDemoMode ? 'Demo Showcase · ' : ''}
+            {developers.length} {developers.length === 1 ? 'Story' : 'Stories'} ·{' '}
+            {developers.length} {developers.length === 1 ? 'Developer' : 'Developers'} ·{' '}
+            {totalProjects} Live {totalProjects === 1 ? 'App' : 'Apps'}
           </p>
           <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-white drop-shadow-[0_3px_14px_rgba(3,7,18,0.92)] sm:text-4xl">
-            Team Terminators
+            {isDemoMode ? '5-Story 3D Demo' : 'Team Terminators'}
           </h1>
           <p className="mt-1.5 hidden max-w-sm text-xs leading-relaxed text-[#E2E8F0] drop-shadow-[0_2px_10px_rgba(3,7,18,0.95)] sm:block sm:text-sm">
-            Explore our 3D sea studio. Scroll to step inside and try our live websites on desktop
-            and phone screens.
+            {isDemoMode
+              ? 'Tour 5 stories and 5 developers, each showcasing 5 live websites inside the 3D yacht studio.'
+              : 'Explore our 3D sea studio. Scroll to step inside and try our live websites on desktop and phone screens.'}
           </p>
           <div className="pointer-events-auto mt-3 flex flex-wrap items-center gap-2.5 sm:mt-4">
             <button
@@ -450,13 +488,24 @@ export function HomePage({
               Step Inside 3D
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
-            <Link
-              to="/projects"
-              className="cyber-btn-secondary inline-flex items-center px-3.5 py-2 text-xs font-semibold"
-            >
-              See All Work
-            </Link>
-            {onRequestProject && (
+            {isDemoMode ? (
+              <button
+                type="button"
+                onClick={() => setDemoDirectoryOpen(true)}
+                className="cyber-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold"
+              >
+                <Layers className="h-3.5 w-3.5 text-[#38BDF8]" />
+                All {developers.length} Stories ({totalProjects})
+              </button>
+            ) : (
+              <Link
+                to="/projects"
+                className="cyber-btn-secondary inline-flex items-center px-3.5 py-2 text-xs font-semibold"
+              >
+                See All Work
+              </Link>
+            )}
+            {onRequestProject && !isDemoMode && (
               <button
                 type="button"
                 onClick={() => onRequestProject()}
@@ -639,6 +688,18 @@ export function HomePage({
               </>
             )}
 
+            {isDemoMode && (
+              <button
+                type="button"
+                onClick={() => setDemoDirectoryOpen(true)}
+                title="Browse all 5 stories and 25 live projects"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-[#CBD5E1] transition-colors hover:bg-white/[0.08] hover:text-[#7DD3FC]"
+              >
+                <Layers className="h-3.5 w-3.5 text-[#38BDF8]" />
+                <span>All {totalProjects}</span>
+              </button>
+            )}
+
             <button
               type="button"
               data-sfx-handled="true"
@@ -737,6 +798,18 @@ export function HomePage({
           onBreachSelect={onSelectProjectForBreach}
           onOpenDeveloperBio={onOpenDeveloperBio}
           onCloseDesktop={() => setDesktopPanelOpen(false)}
+          routePrefix={routePrefix}
+        />
+      )}
+
+      {isDemoMode && (
+        <DemoShowcaseDrawer
+          open={demoDirectoryOpen}
+          developers={developers}
+          onClose={() => setDemoDirectoryOpen(false)}
+          onJumpToFloorProject={(roomIdx, projIdx = 0) => jumpToRoom(roomIdx, projIdx)}
+          onPreviewProject={(proj) => onSelectProjectForBreach(proj)}
+          onInspectDeveloper={(dev) => onOpenDeveloperBio?.(dev)}
         />
       )}
 

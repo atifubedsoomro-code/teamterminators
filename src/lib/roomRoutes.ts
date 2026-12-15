@@ -2,6 +2,7 @@ import type { DeveloperRoomProfile } from '../three/developerRooms';
 import type { PortfolioProject } from '../types';
 
 const RESERVED_TOP_ROUTES = new Set([
+  'demo',
   'projects',
   'team',
   'register',
@@ -43,13 +44,17 @@ export function getProjectSlug(project: Pick<PortfolioProject, 'id' | 'title'>):
   return slugifySegment(project.title) || slugifySegment(project.id) || 'project';
 }
 
-export function getRoomPath(dev: {
-  id: string;
-  role: 'admin' | 'member';
-  fullName: string;
-  codename?: string;
-}): string {
-  return `/${getRoomSlugFromProfile(dev)}`;
+export function getRoomPath(
+  dev: {
+    id: string;
+    role: 'admin' | 'member';
+    fullName: string;
+    codename?: string;
+  },
+  basePrefix = '',
+): string {
+  const cleanPrefix = basePrefix ? `/${basePrefix.replace(/^\/+|\/+$/g, '')}` : '';
+  return `${cleanPrefix}/${getRoomSlugFromProfile(dev)}`;
 }
 
 export function getRoomProjectPath(
@@ -60,8 +65,10 @@ export function getRoomProjectPath(
     codename?: string;
   },
   project: Pick<PortfolioProject, 'id' | 'title'>,
+  basePrefix = '',
 ): string {
-  return `/${getRoomSlugFromProfile(dev)}/${getProjectSlug(project)}`;
+  const cleanPrefix = basePrefix ? `/${basePrefix.replace(/^\/+|\/+$/g, '')}` : '';
+  return `${cleanPrefix}/${getRoomSlugFromProfile(dev)}/${getProjectSlug(project)}`;
 }
 
 export function findRoomForProject(

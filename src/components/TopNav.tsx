@@ -48,6 +48,9 @@ export function TopNav() {
     };
   }, []);
 
+  const isDemoRoute =
+    location.pathname === '/demo' || location.pathname.startsWith('/demo/');
+
   const isSecondaryRoute =
     location.pathname === '/projects' ||
     location.pathname.startsWith('/projects/') ||
@@ -97,8 +100,11 @@ export function TopNav() {
 
         {/* Zone 2: Minimal Single-Line Navigation */}
         <nav className="hidden items-center gap-4 md:flex lg:gap-6" aria-label="Primary navigation">
-          <Link to="/" className={navLinkClass(!isSecondaryRoute)}>
+          <Link to="/" className={navLinkClass(!isSecondaryRoute && !isDemoRoute)}>
             Studio
+          </Link>
+          <Link to="/demo" className={navLinkClass(isDemoRoute)}>
+            Demo
           </Link>
           <Link
             to="/projects"
@@ -175,8 +181,11 @@ export function TopNav() {
               className="absolute inset-x-0 top-[calc(100%+0.625rem)] max-h-[calc(100svh-var(--nav-h)-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-white/[0.14] bg-[#080F1E]/86 p-3 shadow-[0_24px_64px_rgba(2,6,18,0.68)] backdrop-blur-2xl md:hidden"
             >
               <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
-                <Link to="/" className={mobileLinkClass(!isSecondaryRoute)}>
+                <Link to="/" className={mobileLinkClass(!isSecondaryRoute && !isDemoRoute)}>
                   Studio
+                </Link>
+                <Link to="/demo" className={mobileLinkClass(isDemoRoute)}>
+                  Demo (5 Floors)
                 </Link>
                 <Link
                   to="/projects"
