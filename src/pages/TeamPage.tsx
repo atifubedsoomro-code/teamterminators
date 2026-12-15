@@ -142,11 +142,11 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
   const leadAvatar = lead.photoURL || '/src/assets/images/avatar_atif_ubed_1797172737914.jpg';
 
   return (
-    <div className="relative z-10 mx-auto max-w-[1440px] px-6 py-14 lg:px-10">
-      <div className="flex flex-col justify-between gap-6 border-b border-white/[0.08] pb-8 sm:flex-row sm:items-end">
+    <div className="relative z-10 mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-12 lg:px-10">
+      <div className="flex flex-col justify-between gap-5 border-b border-white/[0.08] pb-6 sm:flex-row sm:items-end sm:gap-6 sm:pb-8">
         <div>
           <p className="font-mono text-xs text-[#38BDF8] uppercase">Meet the Team</p>
-          <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-white sm:text-4xl">
             <TypewriterText text="Team Terminators" speedMs={24} triggerOnView />
           </h1>
         </div>
@@ -163,10 +163,10 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
       </div>
 
       {/* Lead Developer Card */}
-      <div className="glass-studio-card mt-10 rounded-2xl p-8 lg:p-10">
-        <div className="grid items-center gap-8 lg:grid-cols-12">
+      <div className="glass-studio-card mt-7 rounded-2xl p-5 sm:mt-10 sm:p-8 lg:p-10">
+        <div className="grid items-center gap-6 sm:gap-8 lg:grid-cols-12">
           <div className="lg:col-span-4">
-            <div className="aspect-square max-w-xs overflow-hidden rounded-2xl border border-white/[0.14] bg-[#060B16]/70">
+            <div className="mx-auto aspect-square max-w-[240px] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#060B16]/70 sm:max-w-xs lg:mx-0">
               <img
                 src={leadAvatar}
                 alt={`${lead.fullName}, Lead Developer of Team Terminators`}
@@ -438,7 +438,7 @@ export function TeamPage({ onInspectDeveloper, onRequestProject }: TeamPageProps
       </section>
 
       {/* Team Rules */}
-      <section className="glass-studio-card mt-12 rounded-2xl p-8">
+      <section className="glass-studio-card mt-10 rounded-2xl p-5 sm:mt-12 sm:p-8">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-[#34D399]" />
           <h2 className="font-display text-2xl font-bold text-white">Team Rules</h2>

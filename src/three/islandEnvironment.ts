@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 
+export const MOON_WORLD_POS = new THREE.Vector3(18, 128, -238);
+
 export interface IslandEnvironmentAssembly {
   root: THREE.Group;
   yachtGroup: THREE.Group;
-  oceanMesh: Water;
+  oceanMesh: THREE.Mesh;
+  hasWaterReflection: boolean;
   sunDirection: THREE.Vector3;
+  moonGroup: THREE.Group;
+  moonTributeMat: THREE.MeshBasicMaterial;
   update: (elapsed: number, waterVisible?: boolean) => void;
   disposableTextures: THREE.Texture[];
 }
@@ -14,7 +19,7 @@ export interface IslandEnvironmentAssembly {
  * Generates a 100% periodic, seam-free normal map for realistic ocean swells & capillary ripples.
  * Integer spatial frequencies ensure seamless wrapping across any repeat scale.
  */
-function createOceanNormalTexture(size = 256): THREE.DataTexture {
+function createOceanNormalTexture(size = 128): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
   const waves: ReadonlyArray<{ kx: number; ky: number; amp: number; phase: number }> = [
     { kx: 2, ky: 1, amp: 0.42, phase: 0.3 },
@@ -67,10 +72,11 @@ function createOceanNormalTexture(size = 256): THREE.DataTexture {
 
 function createTeakDeckTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(0.5, 0.5);
     ctx.fillStyle = '#5e4430';
     ctx.fillRect(0, 0, 512, 512);
 
@@ -109,10 +115,11 @@ function createTeakDeckTexture(): THREE.CanvasTexture {
 
 function createHelipadTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(0.5, 0.5);
     ctx.fillStyle = '#182235';
     ctx.fillRect(0, 0, 512, 512);
 
@@ -141,8 +148,8 @@ function createHelipadTexture(): THREE.CanvasTexture {
 }
 
 function createPakistaniFlagTexture(): THREE.CanvasTexture {
-  const w = 768;
-  const h = 512;
+  const w = 512;
+  const h = 340;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -157,12 +164,6 @@ function createPakistaniFlagTexture(): THREE.CanvasTexture {
     // 3/4 deep Pakistan emerald-green field
     ctx.fillStyle = '#01411C';
     ctx.fillRect(hoistW, 0, w - hoistW, h);
-
-    // Subtle fabric weave texture
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
-    for (let y = 0; y < h; y += 6) {
-      ctx.fillRect(0, y, w, 2);
-    }
 
     // Center of green field
     const cx = hoistW + (w - hoistW) * 0.5;
@@ -204,14 +205,362 @@ function createPakistaniFlagTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
 
-    // Soft hoist grommet seam shadow
     ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
-    ctx.fillRect(0, 0, 10, h);
+    ctx.fillRect(0, 0, 8, h);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 2;
+  return tex;
+}
+
+function hash3(x: number, y: number, z: number): number {
+  const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+function noise3(x: number, y: number, z: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fy = y - iy;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const uz = fz * fz * (3 - 2 * fz);
+
+  const c000 = hash3(ix, iy, iz);
+  const c100 = hash3(ix + 1, iy, iz);
+  const c010 = hash3(ix, iy + 1, iz);
+  const c110 = hash3(ix + 1, iy + 1, iz);
+  const c001 = hash3(ix, iy, iz + 1);
+  const c101 = hash3(ix + 1, iy, iz + 1);
+  const c011 = hash3(ix, iy + 1, iz + 1);
+  const c111 = hash3(ix + 1, iy + 1, iz + 1);
+
+  const x00 = c000 + (c100 - c000) * ux;
+  const x10 = c010 + (c110 - c010) * ux;
+  const x01 = c001 + (c101 - c001) * ux;
+  const x11 = c011 + (c111 - c011) * ux;
+  const y0 = x00 + (x10 - x00) * uy;
+  const y1 = x01 + (x11 - x01) * uy;
+  return y0 + (y1 - y0) * uz;
+}
+
+function fbm3(x: number, y: number, z: number): number {
+  let v = 0;
+  let amp = 0.52;
+  let freq = 1;
+  for (let i = 0; i < 4; i++) {
+    v += amp * noise3(x * freq, y * freq, z * freq);
+    freq *= 2.08;
+    amp *= 0.48;
+  }
+  return v;
+}
+
+function createRealisticMoonTextures(isLowMemoryDevice: boolean): {
+  colorTex: THREE.CanvasTexture;
+  bumpTex: THREE.CanvasTexture;
+} {
+  const w = isLowMemoryDevice ? 512 : 768;
+  const h = isLowMemoryDevice ? 256 : 384;
+
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = w;
+  colorCanvas.height = h;
+  const colorCtx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = w;
+  bumpCanvas.height = h;
+  const bumpCtx = bumpCanvas.getContext('2d');
+
+  if (colorCtx && bumpCtx) {
+    const colorImg = colorCtx.createImageData(w, h);
+    const bumpImg = bumpCtx.createImageData(w, h);
+    const cData = colorImg.data;
+    const bData = bumpImg.data;
+
+    // Deterministic impact craters on unit sphere (dir x,y,z, angular radius, depth)
+    const craters: Array<{ x: number; y: number; z: number; r: number; ray: number }> = [];
+    for (let i = 0; i < 42; i++) {
+      const u = hash3(i * 1.37, 2.1, 4.9) * Math.PI * 2;
+      const v = Math.acos(2 * hash3(i * 2.91, 7.3, 1.2) - 1);
+      const r =
+        i === 0
+          ? 0.14
+          : i < 5
+            ? 0.08 + hash3(i, 9, 3) * 0.06
+            : i < 16
+              ? 0.04 + hash3(i, 5, 8) * 0.04
+              : 0.018 + hash3(i, 2, 6) * 0.025;
+      craters.push({
+        x: Math.sin(v) * Math.cos(u),
+        y: Math.cos(v),
+        z: Math.sin(v) * Math.sin(u),
+        r,
+        ray: i < 3 ? 1 : 0,
+      });
+    }
+    // Anchor prominent Tycho- & Copernicus-like bright ray craters on the camera-facing hemisphere (u = 0.5 -> sx < 0)
+    craters[0] = { x: -0.82, y: -0.44, z: -0.36, r: 0.095, ray: 1 };
+    craters[1] = { x: -0.88, y: 0.16, z: 0.44, r: 0.082, ray: 1 };
+
+    const heightMap = new Float32Array(w * h);
+
+    // Sample seamless 3D spherical height & lunar maria albedo
+    for (let py = 0; py < h; py++) {
+      const phi = ((py + 0.5) / h) * Math.PI;
+      const sinPhi = Math.sin(phi);
+      const cosPhi = Math.cos(phi);
+
+      for (let px = 0; px < w; px++) {
+        const theta = ((px + 0.5) / w) * Math.PI * 2;
+        const sx = sinPhi * Math.cos(theta);
+        const sy = cosPhi;
+        const sz = sinPhi * Math.sin(theta);
+
+        // Large-scale basaltic maria basins + ragged highland ridges
+        const basinNoise = fbm3(sx * 2.15 + 1.4, sy * 2.15 - 0.8, sz * 2.15 + 2.2);
+        const detailNoise = fbm3(sx * 9.5 - 3.1, sy * 9.5 + 1.7, sz * 9.5 - 0.5);
+        const microGrain = hash3(sx * 64, sy * 64, sz * 64) * 0.06;
+
+        // Concentrate iconic dark maria on the visible front hemisphere (sx < 0 maps to u=0.5 -> +Z after -PI/2 rot)
+        const frontBias = Math.max(0, -sx) * 0.18;
+        const mareVal = basinNoise - frontBias;
+        const mareMask = Math.min(Math.max((0.47 - mareVal) / 0.17, 0), 1);
+
+        let elevation = 0.55 - mareMask * 0.25 + (detailNoise - 0.5) * 0.22 + microGrain;
+        let ejectaBright = 0;
+
+        // Carve impact craters with crisp raised rims & bright ray streaks
+        for (let c = 0; c < craters.length; c++) {
+          const cr = craters[c];
+          const dot = sx * cr.x + sy * cr.y + sz * cr.z;
+          const dist = Math.sqrt(Math.max(0, 2 - 2 * dot));
+          if (dist < cr.r * 1.45) {
+            const nr = dist / cr.r;
+            if (nr < 0.85) {
+              const bowl = (1 - (nr / 0.85) ** 2) * 0.28;
+              elevation -= bowl;
+            } else {
+              const rimT = 1 - Math.abs(nr - 0.96) / 0.49;
+              if (rimT > 0) elevation += rimT * 0.14;
+            }
+          } else if (cr.ray && dist < cr.r * 4.2) {
+            const rayAngle = Math.atan2(sy - cr.y, sz - cr.z);
+            const streak = Math.pow(Math.max(0, Math.sin(rayAngle * 9 + c * 2.1)), 4);
+            const fade = Math.max(0, 1 - dist / (cr.r * 4.2));
+            ejectaBright += streak * fade * 0.18;
+          }
+        }
+
+        const idx = py * w + px;
+        heightMap[idx] = elevation;
+        // Stash ejecta briefly in bump alpha or recompute shade below
+        bData[idx * 4 + 3] = Math.min(255, Math.round(ejectaBright * 255));
+        bData[idx * 4 + 0] = Math.min(255, Math.max(0, Math.round(elevation * 255)));
+      }
+    }
+
+    // Second pass: compute realistic slope-lit lunar albedo + bump greyscale
+    const lightX = -0.58;
+    const lightY = 0.46;
+    const lightZ = 0.67;
+
+    for (let py = 0; py < h; py++) {
+      const pyUp = Math.max(0, py - 1);
+      const pyDn = Math.min(h - 1, py + 1);
+      const phi = ((py + 0.5) / h) * Math.PI;
+      const sinPhi = Math.sin(phi);
+      const cosPhi = Math.cos(phi);
+
+      for (let px = 0; px < w; px++) {
+        const pxL = (px - 1 + w) % w;
+        const pxR = (px + 1) % w;
+        const idx = py * w + px;
+
+        const hL = heightMap[py * w + pxL];
+        const hR = heightMap[py * w + pxR];
+        const hU = heightMap[pyUp * w + px];
+        const hD = heightMap[pyDn * w + px];
+
+        const dHdX = (hR - hL) * 10.5;
+        const dHdY = (hD - hU) * 10.5;
+
+        const theta = ((px + 0.5) / w) * Math.PI * 2;
+        const sx = sinPhi * Math.cos(theta);
+        const sy = cosPhi;
+        const sz = sinPhi * Math.sin(theta);
+
+        // Approximate grazing crater & ridge relief lighting
+        const relief = Math.min(
+          Math.max(0.84 + (-dHdX * lightZ + -dHdY * lightY + sx * 0.08 + lightX * 0.04) * 0.42, 0.48),
+          1.22,
+        );
+
+        const elev = heightMap[idx];
+        const ejecta = bData[idx * 4 + 3] / 255;
+
+        // Map elevation smoothly from dark basaltic maria (#5d6675) to bright silver-ivory highlands (#e4e8ef)
+        const baseLum = Math.min(Math.max(0.32 + (elev - 0.25) * 0.96 + ejecta * 0.35, 0.28), 0.96);
+        const litLum = Math.min(baseLum * relief, 0.98);
+
+        // Subtle lunar mineral hue shift (warm dusty highlands vs cool blue-slate maria)
+        const warmShift = Math.max(0, elev - 0.48) * 12;
+        const r = Math.min(255, Math.round(litLum * 238 + warmShift));
+        const g = Math.min(255, Math.round(litLum * 240 + warmShift * 0.55));
+        const b = Math.min(255, Math.round(litLum * 246));
+
+        const p = idx * 4;
+        cData[p] = r;
+        cData[p + 1] = g;
+        cData[p + 2] = b;
+        cData[p + 3] = 255;
+
+        const bumpByte = bData[p];
+        bData[p + 1] = bumpByte;
+        bData[p + 2] = bumpByte;
+        bData[p + 3] = 255;
+      }
+    }
+
+    colorCtx.putImageData(colorImg, 0, 0);
+    bumpCtx.putImageData(bumpImg, 0, 0);
+  }
+
+  const colorTex = new THREE.CanvasTexture(colorCanvas);
+  colorTex.colorSpace = THREE.SRGBColorSpace;
+  colorTex.wrapS = THREE.RepeatWrapping;
+  colorTex.anisotropy = 4;
+
+  const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+  bumpTex.wrapS = THREE.RepeatWrapping;
+  bumpTex.anisotropy = 4;
+
+  return { colorTex, bumpTex };
+}
+
+function createMoonTributeTexture(): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle dark scrim melting smoothly into the lunar face so letters remain 100% crisp
+    const scrim = ctx.createRadialGradient(w * 0.5, h * 0.5, 48, w * 0.5, h * 0.5, w * 0.36);
+    scrim.addColorStop(0, 'rgba(6, 11, 23, 0.62)');
+    scrim.addColorStop(0.58, 'rgba(8, 14, 28, 0.36)');
+    scrim.addColorStop(1, 'rgba(8, 14, 28, 0)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.shadowColor = 'rgba(2, 6, 18, 0.92)';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#BAE6FD';
+    ctx.font = '700 24px "JetBrains Mono", monospace';
+    ctx.fillText('THANK YOU FOR VISITING', w * 0.5, h * 0.34);
+
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 62px "Chakra Petch", sans-serif';
+    ctx.fillText('Team Terminators', w * 0.5, h * 0.5);
+
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#5EEAD4';
+    ctx.font = '700 30px "Chakra Petch", sans-serif';
+    ctx.fillText('PORTFOLIO', w * 0.5, h * 0.65);
+
+    ctx.shadowBlur = 0;
+    const rule = ctx.createLinearGradient(w * 0.32, 0, w * 0.68, 0);
+    rule.addColorStop(0, 'rgba(125, 211, 252, 0)');
+    rule.addColorStop(0.5, 'rgba(125, 211, 252, 0.72)');
+    rule.addColorStop(1, 'rgba(125, 211, 252, 0)');
+    ctx.strokeStyle = rule;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.32, h * 0.74);
+    ctx.lineTo(w * 0.68, h * 0.74);
+    ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
+}
+
+function createMoonGlowTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(128, 128, 34, 128, 128, 128);
+    grad.addColorStop(0, 'rgba(226, 232, 240, 0.42)');
+    grad.addColorStop(0.38, 'rgba(186, 214, 247, 0.16)');
+    grad.addColorStop(0.75, 'rgba(148, 184, 226, 0.04)');
+    grad.addColorStop(1, 'rgba(148, 184, 226, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createLightweightOceanShader(sharedTime: { value: number }, sunDirection: THREE.Vector3): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: sharedTime,
+      uSunDir: { value: sunDirection.clone().normalize() },
+    },
+    fog: false,
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      varying vec3 vWorldPos;
+
+      void main() {
+        vec2 uv = vWorldPos.xz * 0.045;
+        float w1 = sin(uv.x * 1.4 + uTime * 0.9 + cos(uv.y * 1.2 - uTime * 0.6));
+        float w2 = cos(uv.y * 1.8 - uTime * 0.75 + sin(uv.x * 1.1 + uTime * 0.5));
+        float ripple = (w1 + w2) * 0.5;
+
+        vec3 deepWater = vec3(0.025, 0.095, 0.195);
+        vec3 crestWater = vec3(0.065, 0.21, 0.34);
+        vec3 col = mix(deepWater, crestWater, ripple * 0.35 + 0.5);
+
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        vec3 n = normalize(vec3(ripple * 0.09, 1.0, (w1 - w2) * 0.08));
+        vec3 refl = reflect(-normalize(uSunDir), n);
+        float glint = pow(max(dot(viewDir, refl), 0.0), 42.0);
+        col += vec3(1.0, 0.72, 0.45) * glint * 0.55;
+
+        float dist = length(vWorldPos.xz);
+        float fogMix = smoothstep(260.0, 1150.0, dist);
+        col = mix(col, vec3(0.145, 0.135, 0.22), fogMix * 0.85);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
 }
 
 /**
@@ -278,11 +627,11 @@ function createSunsetSkyDome(sunDirection: THREE.Vector3): {
 
       float fbm(vec2 p) {
         float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 4; i++) {
+        float a = 0.55;
+        for (int i = 0; i < 2; i++) {
           v += a * noise(p);
-          p = p * 2.05 + vec2(17.1, 31.7);
-          a *= 0.5;
+          p = p * 2.1 + vec2(17.1, 31.7);
+          a *= 0.45;
         }
         return v;
       }
@@ -350,7 +699,7 @@ function createSunsetSkyDome(sunDirection: THREE.Vector3): {
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1480, 44, 28), skyMat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1480, 24, 16), skyMat);
   mesh.frustumCulled = false;
   return { mesh, uniforms };
 }
@@ -451,6 +800,7 @@ function createPoolWaterMaterial(sharedTime: { value: number }): THREE.ShaderMat
 export function buildIslandEnvironment(
   isSoftwareGl: boolean,
   isCoarsePointer = false,
+  isLowMemoryDevice = false,
 ): IslandEnvironmentAssembly {
   const root = new THREE.Group();
   const disposableTextures: THREE.Texture[] = [];
@@ -459,75 +809,135 @@ export function buildIslandEnvironment(
   // Sunset positioned behind the yacht (-Z slightly offset +X so from bow-quarter camera it frames directly behind the vessel)
   const sunDirection = new THREE.Vector3(0.20, 0.095, -0.975).normalize();
 
-  // 1. Atmospheric Sunset Sky Dome (visible directly & reflected in the ocean mirror pass)
+  // 1. Atmospheric Sunset Sky Dome
   const skyDome = createSunsetSkyDome(sunDirection);
   root.add(skyDome.mesh);
 
-  // 2. Vast Open Ocean with Real-Time Planar Reflections & Animated Ripples
-  const waterNormals = createOceanNormalTexture(256);
-  disposableTextures.push(waterNormals);
+  // 1b. Luminous Cratered Full Moon in the Evening Sky (target of rooftop telescope)
+  const moonGroup = new THREE.Group();
+  moonGroup.position.copy(MOON_WORLD_POS);
+  moonGroup.lookAt(0, 26, 4.8);
 
-  const rtResolution = isSoftwareGl ? 256 : isCoarsePointer ? 384 : 512;
-  const oceanGeo = new THREE.PlaneGeometry(2600, 2600);
-  const oceanMesh = new Water(oceanGeo, {
-    textureWidth: rtResolution,
-    textureHeight: rtResolution,
-    waterNormals,
-    sunDirection,
-    sunColor: 0xffb36b,
-    waterColor: 0x051c33,
-    distortionScale: 2.8,
-    fog: true,
-    alpha: 1.0,
+  const { colorTex: moonTex, bumpTex: moonBumpTex } = createRealisticMoonTextures(isLowMemoryDevice);
+  disposableTextures.push(moonTex, moonBumpTex);
+
+  const moonMat = new THREE.MeshStandardMaterial({
+    map: moonTex,
+    bumpMap: moonBumpTex,
+    bumpScale: 0.48,
+    emissiveMap: moonTex,
+    emissive: new THREE.Color(0xd2dae6),
+    emissiveIntensity: 0.72,
+    roughness: 0.94,
+    metalness: 0.0,
+    fog: false,
   });
+  const moonMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(14.5, isLowMemoryDevice ? 26 : 36, isLowMemoryDevice ? 20 : 28),
+    moonMat,
+  );
+  moonMesh.rotation.y = -Math.PI / 2;
+  moonGroup.add(moonMesh);
+
+  const tributeTex = createMoonTributeTexture();
+  disposableTextures.push(tributeTex);
+  const moonTributeMat = new THREE.MeshBasicMaterial({
+    map: tributeTex,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    fog: false,
+  });
+  const moonTributeMesh = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), moonTributeMat);
+  moonTributeMesh.position.set(0, 0, 14.95);
+  moonTributeMesh.renderOrder = 2;
+  moonGroup.add(moonTributeMesh);
+
+  const moonGlowTex = createMoonGlowTexture();
+  disposableTextures.push(moonGlowTex);
+  const moonHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: moonGlowTex,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  moonHalo.scale.set(52, 52, 1);
+  moonGroup.add(moonHalo);
+  root.add(moonGroup);
+
+  // 2. Vast Open Ocean (single-pass shader on <=2GB RAM / software GL; planar Water reflection otherwise)
+  const oceanGeo = new THREE.PlaneGeometry(2400, 2400);
+  const useLightweightOcean = isLowMemoryDevice || isSoftwareGl;
+  let oceanMesh: THREE.Mesh;
+
+  if (useLightweightOcean) {
+    oceanMesh = new THREE.Mesh(
+      oceanGeo,
+      createLightweightOceanShader(sharedTime, sunDirection),
+    );
+  } else {
+    const waterNormals = createOceanNormalTexture(128);
+    disposableTextures.push(waterNormals);
+    const rtResolution = isCoarsePointer ? 128 : 256;
+    const water = new Water(oceanGeo, {
+      textureWidth: rtResolution,
+      textureHeight: rtResolution,
+      waterNormals,
+      sunDirection,
+      sunColor: 0xffb36b,
+      waterColor: 0x051c33,
+      distortionScale: 2.0,
+      clipBias: 0.004,
+      fog: true,
+      alpha: 1.0,
+    });
+    water.material.uniforms['size'].value = 2.4;
+    oceanMesh = water;
+  }
   oceanMesh.rotation.x = -Math.PI / 2;
   oceanMesh.position.y = -3.05;
-  oceanMesh.material.uniforms['size'].value = 2.4;
   root.add(oceanMesh);
 
   // 3. Sculpted Luxury Megayacht Hull & Main Deck Carrying the Engineering Building
   const yachtGroup = new THREE.Group();
   root.add(yachtGroup);
 
-  const lowerHullMat = new THREE.MeshPhysicalMaterial({
+  const lowerHullMat = new THREE.MeshStandardMaterial({
     color: 0x091424,
-    metalness: 0.52,
-    roughness: 0.24,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.14,
+    metalness: 0.55,
+    roughness: 0.22,
   });
-  const upperHullMat = new THREE.MeshPhysicalMaterial({
+  const upperHullMat = new THREE.MeshStandardMaterial({
     color: 0xe6edf6,
-    metalness: 0.18,
+    metalness: 0.22,
     roughness: 0.18,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.12,
   });
   const darkTrimMat = new THREE.MeshStandardMaterial({
     color: 0x131f33,
     metalness: 0.72,
     roughness: 0.26,
   });
-  const hullGlassMat = new THREE.MeshPhysicalMaterial({
+  const hullGlassMat = new THREE.MeshStandardMaterial({
     color: 0x0b1628,
-    metalness: 0.25,
+    metalness: 0.35,
     roughness: 0.08,
-    clearcoat: 1.0,
     emissive: 0xffc87a,
     emissiveIntensity: 0.16,
   });
   const chromeRailMat = new THREE.MeshStandardMaterial({
     color: 0xf1f5f9,
-    metalness: 0.94,
-    roughness: 0.12,
+    metalness: 0.9,
+    roughness: 0.14,
   });
-  const glassRailMat = new THREE.MeshPhysicalMaterial({
+  const glassRailMat = new THREE.MeshStandardMaterial({
     color: 0x7dd3fc,
-    metalness: 0.1,
-    roughness: 0.06,
-    transmission: 0.48,
+    metalness: 0.3,
+    roughness: 0.08,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.36,
   });
   const skyGlowMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
@@ -554,13 +964,12 @@ export function buildIslandEnvironment(
     bevelEnabled: true,
     bevelThickness: 0.34,
     bevelSize: 0.46,
-    bevelSegments: 3,
-    curveSegments: 24,
+    bevelSegments: 2,
+    curveSegments: 16,
   });
   lowerHullGeo.rotateX(Math.PI / 2);
   const lowerHull = new THREE.Mesh(lowerHullGeo, lowerHullMat);
   lowerHull.position.y = -2.85;
-  lowerHull.receiveShadow = true;
   yachtGroup.add(lowerHull);
 
   // Flared upper pearl-ivory hull & bulwark coaming (y = -2.85 to -2.06)
@@ -570,14 +979,12 @@ export function buildIslandEnvironment(
     bevelEnabled: true,
     bevelThickness: 0.18,
     bevelSize: 0.3,
-    bevelSegments: 3,
-    curveSegments: 26,
+    bevelSegments: 2,
+    curveSegments: 16,
   });
   upperHullGeo.rotateX(Math.PI / 2);
   const upperHull = new THREE.Mesh(upperHullGeo, upperHullMat);
   upperHull.position.y = -2.05;
-  upperHull.castShadow = !isSoftwareGl;
-  upperHull.receiveShadow = true;
   yachtGroup.add(upperHull);
 
   // Subtle boot-stripe & gunmetal sheer trim
@@ -915,7 +1322,7 @@ export function buildIslandEnvironment(
   const flagTex = createPakistaniFlagTexture();
   disposableTextures.push(flagTex);
 
-  const flagGeo = new THREE.PlaneGeometry(flagWidth, flagHeight, isSoftwareGl ? 18 : 28, 12);
+  const flagGeo = new THREE.PlaneGeometry(flagWidth, flagHeight, 14, 7);
   flagGeo.translate(flagWidth * 0.5, 0, 0);
   const flagPosAttr = flagGeo.attributes.position as THREE.BufferAttribute;
   const flagBasePositions = new Float32Array(flagPosAttr.array.length);
@@ -930,15 +1337,20 @@ export function buildIslandEnvironment(
   const flagMesh = new THREE.Mesh(flagGeo, flagMat);
   flagMesh.position.set(0.12, flagCenterY, 0);
   flagMesh.rotation.y = -0.32;
-  flagMesh.castShadow = !isSoftwareGl;
   flagAssembly.add(flagMesh);
 
+  let flagNormalTick = 0;
   const update = (elapsed: number, waterVisible = true) => {
     sharedTime.value = elapsed;
     skyDome.uniforms.uTime.value = elapsed;
     oceanMesh.visible = waterVisible;
     if (waterVisible) {
-      oceanMesh.material.uniforms['time'].value = elapsed * 0.55;
+      if (!useLightweightOcean) {
+        const waterMat = oceanMesh.material as THREE.ShaderMaterial;
+        if (waterMat.uniforms['time']) {
+          waterMat.uniforms['time'].value = elapsed * 0.55;
+        }
+      }
 
       // Animate natural cloth ripples flowing from the pole hoist toward the fly end
       const count = flagPosAttr.count;
@@ -959,7 +1371,9 @@ export function buildIslandEnvironment(
         flagPosAttr.setXYZ(i, bx - foreshorten, by + liftY, waveZ);
       }
       flagPosAttr.needsUpdate = true;
-      flagGeo.computeVertexNormals();
+      if ((flagNormalTick++ & 1) === 0) {
+        flagGeo.computeVertexNormals();
+      }
       flagMesh.rotation.y = -0.32 + Math.sin(elapsed * 0.85) * 0.08;
     }
     radarBar.rotation.y = elapsed * 1.15;
@@ -969,7 +1383,10 @@ export function buildIslandEnvironment(
     root,
     yachtGroup,
     oceanMesh,
+    hasWaterReflection: !useLightweightOcean,
     sunDirection,
+    moonGroup,
+    moonTributeMat,
     update,
     disposableTextures,
   };

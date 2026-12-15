@@ -141,6 +141,47 @@ class CyberSoundEngine {
     osc.stop(now + 0.02);
   }
 
+  /** Tactile mechanical typewriter keystroke for developer floor name reveals */
+  public playTypewriterKey(charIndex = 0): void {
+    const perfNow = performance.now();
+    if (perfNow - this.lastTypeTickAt < 24) return;
+    this.lastTypeTickAt = perfNow;
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const pitchOffset = ((charIndex * 37) % 140) - 70;
+
+    // 1. Crisp keycap transient click
+    const clickSrc = ctx.createBufferSource();
+    clickSrc.buffer = this.getNoiseBuffer(ctx);
+    const clickFilter = ctx.createBiquadFilter();
+    clickFilter.type = 'bandpass';
+    clickFilter.frequency.setValueAtTime(2400 + pitchOffset * 2, now);
+    clickFilter.Q.value = 2.6;
+    const clickGain = ctx.createGain();
+    clickGain.gain.setValueAtTime(0.052, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.022);
+    clickSrc.connect(clickFilter);
+    clickFilter.connect(clickGain);
+    clickGain.connect(ctx.destination);
+    clickSrc.start(now);
+    clickSrc.stop(now + 0.025);
+
+    // 2. Warm mechanical key body knock
+    const bodyOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(980 + pitchOffset, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(290, now + 0.022);
+    bodyGain.gain.setValueAtTime(0.036, now);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.024);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(ctx.destination);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 0.026);
+  }
+
   /** Soft atmospheric pulse during scroll progression */
   public playScrollPulse(): void {
     const perfNow = performance.now();
@@ -396,6 +437,70 @@ class CyberSoundEngine {
 
   public playBreachSequence(): void {
     this.playRoomSelect();
+  }
+
+  /** Warm evening chord when arriving at the rooftop party deck */
+  public playRooftopArrive(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    [392, 493.88, 587.33, 783.99].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + idx * 0.065;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.032, start);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.38);
+    });
+  }
+
+  /** Optical telescope servo micro-chirp & sharp lunar focus lock chime */
+  public playAutoFocusLock(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    [880, 1174.66].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + idx * 0.055;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.034, start);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.18);
+    });
+  }
+
+  /** Soft magnetic panoramic lift cabin glide tone */
+  public playLiftHum(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.36);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.022, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.4);
   }
 }
 

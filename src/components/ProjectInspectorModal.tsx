@@ -91,13 +91,13 @@ export function ProjectInspectorModal({
       role="dialog"
       aria-modal="true"
       aria-label={`${project.title} preview`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060913]/88 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060913]/88 p-2.5 backdrop-blur-sm sm:p-5"
     >
-      <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#2C3E61] bg-[#10182B] shadow-2xl">
+      <div className="flex max-h-[94svh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#2C3E61] bg-[#10182B] shadow-2xl">
         {/* Modal Header */}
-        <div className="flex items-center justify-between gap-4 border-b border-[#22314F] px-6 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[#22314F] px-4 py-3.5 sm:items-center sm:gap-4 sm:px-6 sm:py-4">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#94A3B8] sm:text-xs">
               <span className="text-[#00F0FF]">{project.category}</span>
               <span aria-hidden="true">·</span>
               <span>{displayAuthorName(project.authorName)}</span>
@@ -114,12 +114,12 @@ export function ProjectInspectorModal({
                 </>
               )}
             </div>
-            <h2 className="font-display truncate text-xl font-bold text-[#F8FAFC] sm:text-2xl">
+            <h2 className="font-display mt-0.5 truncate text-lg font-bold text-[#F8FAFC] sm:text-2xl">
               {project.title}
             </h2>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => void handleCopyShareLink()}
@@ -141,10 +141,10 @@ export function ProjectInspectorModal({
               <Link
                 to={`/studio?edit=${encodeURIComponent(project.id)}`}
                 onClick={onClose}
-                className="cyber-btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-semibold"
+                className="cyber-btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs font-semibold sm:px-3.5"
               >
                 <Pencil className="h-3.5 w-3.5 text-[#38BDF8]" />
-                Edit
+                <span className="hidden sm:inline">Edit</span>
               </Link>
             )}
             {roomProjectPath && (
@@ -168,9 +168,10 @@ export function ProjectInspectorModal({
               href={project.liveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="cyber-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-xs font-bold"
+              className="cyber-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs font-bold sm:px-4"
             >
-              Visit Live Site
+              <span className="hidden sm:inline">Visit Live Site</span>
+              <span className="sm:hidden">Live</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
             <button
@@ -186,7 +187,44 @@ export function ProjectInspectorModal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6">
+          {/* Mobile Quick Action Row */}
+          <div className="scrollbar-none mb-3 flex items-center gap-2 overflow-x-auto pb-0.5 sm:hidden">
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink()}
+              className="cyber-btn-secondary inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-semibold"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#34D399]" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  Share
+                </>
+              )}
+            </button>
+            {roomProjectPath && (
+              <Link
+                to={roomProjectPath}
+                onClick={onClose}
+                className="cyber-btn-secondary inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-semibold"
+              >
+                <Building2 className="h-3.5 w-3.5 text-[#00F0FF]" />
+                3D Floor
+              </Link>
+            )}
+            <Link
+              to={`/projects/${project.id}`}
+              onClick={onClose}
+              className="cyber-btn-secondary inline-flex shrink-0 items-center whitespace-nowrap px-3 py-1.5 text-xs font-semibold"
+            >
+              Full Details
+            </Link>
+          </div>
           {/* Mode Bar */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex gap-1 rounded-xl border border-[#263552] bg-[#0B1220] p-1">

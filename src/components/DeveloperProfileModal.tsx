@@ -83,16 +83,16 @@ export function DeveloperProfileModal({
       role="dialog"
       aria-modal="true"
       aria-label={`${developer.fullName} profile`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060913]/85 p-4 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060913]/85 p-2.5 backdrop-blur-sm sm:p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#2C3E61] bg-[#10182B] shadow-2xl">
+      <div className="flex max-h-[92svh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#2C3E61] bg-[#10182B] shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#22314F] px-6 py-5">
-          <div className="flex items-center gap-4">
-            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#2C3E61] bg-[#0B1220]">
+        <div className="flex items-start justify-between gap-3 border-b border-[#22314F] px-4 py-4 sm:gap-4 sm:px-6 sm:py-5">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[#2C3E61] bg-[#0B1220] sm:h-16 sm:w-16">
               {developer.photoURL ? (
                 <img
                   src={developer.photoURL}
@@ -160,7 +160,7 @@ export function DeveloperProfileModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:space-y-6 sm:px-6 sm:py-5">
           {developer.tagline && (
             <p className="text-sm font-medium leading-relaxed text-[#E2E8F0]">
               {developer.tagline}

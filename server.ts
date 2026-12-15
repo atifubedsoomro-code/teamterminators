@@ -32,7 +32,7 @@ const ttsAi =
         },
       })
     : null;
-const ttsCache = new Map<string, string>();
+const ttsCache = new Map<string, { audioBase64: string; mimeType: string }>();
 
 const PORT = 3000;
 const ROOT_DIR = process.cwd();
@@ -1750,53 +1750,87 @@ export function createApiApp() {
 
     const cached = ttsCache.get(text);
     if (cached) {
-      res.json({ audioBase64: cached, mimeType: 'audio/wav' });
+      res.json(cached);
       return;
     }
 
     try {
-      const response = await ttsAi.models.generateContent({
+      const interaction = await ttsAi.interactions.create({
         model: 'gemini-3.8-flash-lite-tts',
-        contents: [
+        input: [
           {
-            role: 'user',
-            parts: [
+            type: 'text',
+            text,
+            annotations: [
               {
-                text,
-                speechMetadata: {
-                  style: 'Natural, warm, calm, articulate adult male architectural guide',
-                },
+                type: 'speech_metadata',
+                style: 'Natural, warm, calm, articulate adult male architectural guide',
               },
             ],
           },
         ],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Charon' },
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [
+            {
+              language: 'en-US',
+              voice: 'Charon',
             },
-          },
+          ],
         },
+        store: false,
       });
 
-      const base64Audio =
-        response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      const base64Audio = interaction.output_audio?.data;
       if (!base64Audio) {
         res.status(502).json({ error: 'No audio returned from voice synthesis model.' });
         return;
       }
 
+      const mimeType = interaction.output_audio?.mime_type || 'audio/wav';
+      const entry = { audioBase64: base64Audio, mimeType };
+
       if (ttsCache.size >= 40) {
         const oldestKey = ttsCache.keys().next().value;
         if (oldestKey) ttsCache.delete(oldestKey);
       }
-      ttsCache.set(text, base64Audio);
+      ttsCache.set(text, entry);
 
-      res.json({ audioBase64: base64Audio, mimeType: 'audio/wav' });
+      res.json(entry);
     } catch {
       res.status(503).json({ error: 'Unable to synthesize guide narration audio.' });
     }
+  });
+
+  // Return JSON 404 for unknown /api/* endpoints instead of falling through to SPA HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Safe Express error middleware so malformed JSON or oversized payloads never leak HTML stack traces
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    const errObj = err as { type?: string; status?: number; statusCode?: number };
+    if (errObj?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {
+      res.status(413).json({ error: 'Request payload is too large (max 1.5MB).' });
+      return;
+    }
+    if (req.path.startsWith('/api')) {
+      const status =
+        typeof errObj?.statusCode === 'number' && errObj.statusCode >= 400 && errObj.statusCode < 600
+          ? errObj.statusCode
+          : 500;
+      res.status(status).json({ error: status >= 500 ? 'Internal server error.' : 'Request could not be processed.' });
+      return;
+    }
+    next(err);
   });
 
   return app;

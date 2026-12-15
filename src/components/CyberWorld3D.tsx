@@ -6,13 +6,15 @@ import {
   buildDeveloperRoomMesh,
   buildHeadquartersBuilding,
   FLOOR_HEIGHT,
+  updateRoomPcScreenProject,
   type BuiltDeveloperRoom,
   type DeveloperRoomProfile,
   type HeadquartersBuildingAssembly,
   type WallFrameAnchor,
 } from '../three/developerRooms';
-import { buildIslandEnvironment } from '../three/islandEnvironment';
+import { buildIslandEnvironment, MOON_WORLD_POS } from '../three/islandEnvironment';
 import { evaluateTourScroll } from '../lib/worldScrollTour';
+import type { PortfolioProject } from '../types';
 
 export type WorldCameraMode = 'gate' | 'hq' | 'room';
 export type StudioCameraPreset = 'auto' | 'gallery' | 'screen' | 'desk' | 'lounge';
@@ -33,6 +35,7 @@ interface CyberWorld3DProps {
   onSelectDeveloper: (devId: string) => void;
   onSelectDeveloperBio?: (devId: string) => void;
   onSelectProjectWallFrame?: (projectId: string) => void;
+  onStepProject?: (direction: -1 | 1, developerId?: string) => void;
   onSelectLounge?: (devId: string) => void;
   onHoverTarget?: (target: StudioHoverTarget | null) => void;
   cameraPreset?: StudioCameraPreset;
@@ -48,12 +51,18 @@ interface WallCssOverlay {
   anchor: WallFrameAnchor;
   cssObj: CSS3DObject;
   wrapper: HTMLDivElement;
-  iframe: HTMLIFrameElement | null;
+  slideStage: HTMLDivElement;
+  fbTitle: HTMLDivElement;
+  fbUrl: HTMLDivElement;
+  img: HTMLImageElement;
+  iframe: HTMLIFrameElement;
+  currentProjectId: string | null;
+  currentIndex: number;
   liveUrl: string;
   iframeLoadedSrc: string;
-  img: HTMLImageElement | null;
   lastMode: WallDisplayMode | null;
   lastInteractive: boolean | null;
+  accentHex: string;
 }
 
 const _targetCamPos = new THREE.Vector3();
@@ -68,12 +77,40 @@ const _roomThresholdPos = new THREE.Vector3();
 const _roomThresholdLook = new THREE.Vector3();
 const _frameCamPos = new THREE.Vector3();
 const _frameCamLook = new THREE.Vector3();
+const _liftWayPos = new THREE.Vector3();
+const _liftCamPos = new THREE.Vector3();
+const _liftLookAt = new THREE.Vector3();
+const _terracePos = new THREE.Vector3();
+const _terraceLook = new THREE.Vector3();
+const _teleBehind = new THREE.Vector3();
+const _teleFront = new THREE.Vector3();
+const _moonZoomPos = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
 const _toCam = new THREE.Vector3();
 
 function smoothstep01(t: number): number {
   const c = THREE.MathUtils.clamp(t, 0, 1);
   return c * c * (3 - 2 * c);
+}
+
+function smootherstep01(t: number): number {
+  const c = THREE.MathUtils.clamp(t, 0, 1);
+  return c * c * c * (c * (c * 6 - 15) + 10);
+}
+
+function evalQuadBezier(
+  out: THREE.Vector3,
+  p0: THREE.Vector3,
+  p1: THREE.Vector3,
+  p2: THREE.Vector3,
+  t: number,
+): void {
+  const mt = 1 - t;
+  out.set(
+    mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x,
+    mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y,
+    mt * mt * p0.z + 2 * mt * t * p1.z + t * t * p2.z,
+  );
 }
 
 function isSafeEmbedUrl(url: string): boolean {
@@ -92,6 +129,7 @@ export function CyberWorld3D({
   onSelectDeveloper,
   onSelectDeveloperBio,
   onSelectProjectWallFrame,
+  onStepProject,
   onSelectLounge,
   onHoverTarget,
   cameraPreset = 'auto',
@@ -114,6 +152,7 @@ export function CyberWorld3D({
   const onSelectDevRef = useRef(onSelectDeveloper);
   const onSelectDevBioRef = useRef(onSelectDeveloperBio);
   const onSelectWallFrameRef = useRef(onSelectProjectWallFrame);
+  const onStepProjectRef = useRef(onStepProject);
   const onSelectLoungeRef = useRef(onSelectLounge);
   const onHoverTargetRef = useRef(onHoverTarget);
 
@@ -162,6 +201,7 @@ export function CyberWorld3D({
     onSelectDevRef.current = onSelectDeveloper;
     onSelectDevBioRef.current = onSelectDeveloperBio;
     onSelectWallFrameRef.current = onSelectProjectWallFrame;
+    onStepProjectRef.current = onStepProject;
     onSelectLoungeRef.current = onSelectLounge;
     onHoverTargetRef.current = onHoverTarget;
   }, [
@@ -169,6 +209,7 @@ export function CyberWorld3D({
     onSelectDeveloper,
     onSelectDeveloperBio,
     onSelectProjectWallFrame,
+    onStepProject,
     onSelectLounge,
     onHoverTarget,
   ]);
@@ -203,8 +244,8 @@ export function CyberWorld3D({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: false,
+        powerPreference: 'default',
       });
     } catch {
       setFallbackActive(true);
@@ -213,17 +254,22 @@ export function CyberWorld3D({
 
     const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
     const hwThreads = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
+    const deviceMemoryGb =
+      typeof navigator !== 'undefined'
+        ? ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4)
+        : 4;
+    const isLowMemoryDevice = isSoftwareGl || deviceMemoryGb <= 2 || hwThreads <= 2;
     let qualityTier: QualityTier =
-      isSoftwareGl || hwThreads <= 2
+      isLowMemoryDevice
         ? 'low'
-        : isCoarsePointer || hwThreads <= 4
+        : isCoarsePointer || hwThreads <= 8 || deviceMemoryGb <= 4
           ? 'medium'
           : 'high';
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.24;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = false;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -270,15 +316,17 @@ export function CyberWorld3D({
     renderer.domElement.style.touchAction = 'pan-y';
 
     const BASE_FOV = 52;
+    let baseAspectFov = BASE_FOV;
     const applyAspect = (w: number, h: number) => {
       const aspect = w / Math.max(h, 1);
       camera.aspect = aspect;
-      camera.fov =
+      baseAspectFov =
         aspect < 1.0
           ? Math.min(72, BASE_FOV + (1.0 - aspect) * 36)
           : aspect < 1.2
             ? BASE_FOV + (1.2 - aspect) * 20
             : BASE_FOV;
+      camera.fov = baseAspectFov;
       camera.updateProjectionMatrix();
     };
     applyAspect(container.clientWidth, container.clientHeight);
@@ -290,7 +338,7 @@ export function CyberWorld3D({
       userDraggingRef.current = false;
     });
 
-    const island = buildIslandEnvironment(isSoftwareGl, isCoarsePointer);
+    const island = buildIslandEnvironment(isSoftwareGl, isCoarsePointer, isLowMemoryDevice);
     scene.add(island.root);
 
     // Build an outdoor sunset sky + deep ocean PMREM environment for natural hull/glass reflections
@@ -327,17 +375,7 @@ export function CyberWorld3D({
 
     const keyLight = new THREE.DirectionalLight(0xffb878, 2.55);
     keyLight.position.copy(island.sunDirection).multiplyScalar(135);
-    keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 20;
-    keyLight.shadow.camera.far = 260;
-    const d = 75;
-    keyLight.shadow.camera.left = -d;
-    keyLight.shadow.camera.right = d;
-    keyLight.shadow.camera.top = d;
-    keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
+    keyLight.castShadow = false;
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.25);
@@ -352,23 +390,25 @@ export function CyberWorld3D({
       qualityTier = tier;
       const targetRatio =
         tier === 'low' || isSoftwareGl
-          ? 1
+          ? 0.75
           : tier === 'medium'
-            ? Math.min(window.devicePixelRatio, 1.25)
-            : Math.min(window.devicePixelRatio, isCoarsePointer ? 1.5 : 2);
+            ? Math.min(window.devicePixelRatio, 1.0)
+            : Math.min(window.devicePixelRatio, 1.2);
       renderer.setPixelRatio(targetRatio);
-      const enableShadows = !isSoftwareGl && tier !== 'low';
-      renderer.shadowMap.enabled = enableShadows;
-      keyLight.castShadow = enableShadows;
-      if (island.oceanMesh.material.uniforms['distortionScale']) {
-        island.oceanMesh.material.uniforms['distortionScale'].value =
-          tier === 'low' ? 1.6 : tier === 'medium' ? 2.2 : 2.8;
+      renderer.shadowMap.enabled = false;
+      keyLight.castShadow = false;
+      if (island.hasWaterReflection) {
+        const waterMat = island.oceanMesh.material as THREE.ShaderMaterial;
+        if (waterMat.uniforms?.['distortionScale']) {
+          waterMat.uniforms['distortionScale'].value =
+            tier === 'low' ? 1.4 : tier === 'medium' ? 1.85 : 2.2;
+        }
       }
       renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
     };
     applyQualityTier(qualityTier);
 
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 2);
     island.disposableTextures.forEach((tex) => {
       tex.anisotropy = maxAniso;
     });
@@ -404,118 +444,169 @@ export function CyberWorld3D({
       mountedCssRoomIdx = -1;
     };
 
-    const mountWallOverlaysForRoom = (roomIdx: number) => {
+    const applyOverlayProject = (
+      ov: WallCssOverlay,
+      proj: PortfolioProject,
+      nextIndex: number,
+    ) => {
+      if (ov.currentProjectId === proj.id) return;
+      const dir = nextIndex >= ov.currentIndex ? 1 : -1;
+      const isInitial = ov.currentProjectId === null;
+      ov.currentProjectId = proj.id;
+      ov.currentIndex = nextIndex;
+      ov.liveUrl = isSafeEmbedUrl(proj.liveUrl) ? proj.liveUrl : '';
+
+      if (ov.iframeLoadedSrc) {
+        ov.iframe.src = 'about:blank';
+        ov.iframeLoadedSrc = '';
+      }
+      ov.iframe.style.display = 'none';
+      ov.lastMode = 'thumbnail';
+
+      ov.fbTitle.textContent = proj.title;
+      ov.fbUrl.textContent = proj.liveUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+
+      const shot = proj.screenshots[0];
+      if (shot) {
+        ov.img.style.display = 'block';
+        ov.img.src = shot;
+        ov.img.alt = `${proj.title} preview`;
+      } else {
+        ov.img.removeAttribute('src');
+        ov.img.style.display = 'none';
+      }
+
+      if (!isInitial && typeof ov.slideStage.animate === 'function') {
+        ov.slideStage.animate(
+          [
+            { opacity: 0.25, transform: `translate3d(${dir * 42}px, 0, 0) scale(0.985)` },
+            { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+          ],
+          {
+            duration: 280,
+            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+            fill: 'both',
+          },
+        );
+      }
+    };
+
+    const mountWallOverlaysForRoom = (roomIdx: number, activeProjIdx: number) => {
       if (mountedCssRoomIdx === roomIdx) return;
       clearWallOverlays();
       const room = builtRooms[roomIdx];
-      if (!room) return;
+      const anchor = room?.wallFrames[0];
+      const initialProj = room?.profile.projects[activeProjIdx] ?? room?.profile.projects[0];
+      if (!room || !anchor || !initialProj) return;
       mountedCssRoomIdx = roomIdx;
 
-      for (const anchor of room.wallFrames) {
-        if (!anchor.project) continue;
-        const proj = anchor.project;
-        const domW = 1140;
-        const domH = Math.max(240, Math.round(domW * (anchor.screenHeight / anchor.screenWidth)));
+      const domW = 960;
+      const domH = Math.max(220, Math.round(domW * (anchor.screenHeight / anchor.screenWidth)));
 
-        const wrapper = document.createElement('div');
-        wrapper.setAttribute('data-live-wall', 'true');
-        wrapper.style.width = `${domW}px`;
-        wrapper.style.height = `${domH}px`;
-        wrapper.style.borderRadius = '16px';
-        wrapper.style.overflow = 'hidden';
-        wrapper.style.backgroundColor = '#080E1B';
-        wrapper.style.position = 'relative';
-        wrapper.style.pointerEvents = 'none';
-        wrapper.style.userSelect = 'none';
-        wrapper.style.boxSizing = 'border-box';
+      const wrapper = document.createElement('div');
+      wrapper.setAttribute('data-live-wall', 'true');
+      wrapper.style.width = `${domW}px`;
+      wrapper.style.height = `${domH}px`;
+      wrapper.style.borderRadius = '8px';
+      wrapper.style.overflow = 'hidden';
+      wrapper.style.backgroundColor = '#07090D';
+      wrapper.style.position = 'relative';
+      wrapper.style.pointerEvents = 'none';
+      wrapper.style.userSelect = 'none';
+      wrapper.style.boxSizing = 'border-box';
+      wrapper.style.backfaceVisibility = 'hidden';
+      wrapper.style.willChange = 'transform';
+      wrapper.style.contain = 'layout style paint';
 
-        const fallbackBackdrop = document.createElement('div');
-        fallbackBackdrop.style.position = 'absolute';
-        fallbackBackdrop.style.inset = '0';
-        fallbackBackdrop.style.display = 'flex';
-        fallbackBackdrop.style.flexDirection = 'column';
-        fallbackBackdrop.style.alignItems = 'center';
-        fallbackBackdrop.style.justifyContent = 'center';
-        fallbackBackdrop.style.gap = '10px';
-        fallbackBackdrop.style.background =
-          'radial-gradient(circle at 50% 45%, rgba(0,240,255,0.14), #080E1B 72%)';
-        fallbackBackdrop.style.color = '#E2E8F0';
-        fallbackBackdrop.style.fontFamily = '"Chakra Petch", sans-serif';
-        fallbackBackdrop.style.pointerEvents = 'none';
+      const slideStage = document.createElement('div');
+      slideStage.style.position = 'absolute';
+      slideStage.style.inset = '0';
+      slideStage.style.overflow = 'hidden';
+      slideStage.style.pointerEvents = 'none';
+      wrapper.appendChild(slideStage);
 
-        const fbTitle = document.createElement('div');
-        fbTitle.textContent = proj.title;
-        fbTitle.style.fontSize = '38px';
-        fbTitle.style.fontWeight = '700';
+      const fallbackBackdrop = document.createElement('div');
+      fallbackBackdrop.style.position = 'absolute';
+      fallbackBackdrop.style.inset = '0';
+      fallbackBackdrop.style.display = 'flex';
+      fallbackBackdrop.style.flexDirection = 'column';
+      fallbackBackdrop.style.alignItems = 'center';
+      fallbackBackdrop.style.justifyContent = 'center';
+      fallbackBackdrop.style.gap = '10px';
+      fallbackBackdrop.style.background =
+        'radial-gradient(circle at 50% 45%, rgba(226,185,111,0.14), #07090D 72%)';
+      fallbackBackdrop.style.color = '#F5F1E8';
+      fallbackBackdrop.style.fontFamily = '"Syne", "Plus Jakarta Sans", sans-serif';
+      fallbackBackdrop.style.pointerEvents = 'none';
 
-        const fbUrl = document.createElement('div');
-        fbUrl.textContent = proj.liveUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-        fbUrl.style.fontFamily = '"JetBrains Mono", monospace';
-        fbUrl.style.fontSize = '18px';
-        fbUrl.style.color = room.profile.accentHex;
+      const fbTitle = document.createElement('div');
+      fbTitle.style.fontSize = '38px';
+      fbTitle.style.fontWeight = '700';
 
-        fallbackBackdrop.appendChild(fbTitle);
-        fallbackBackdrop.appendChild(fbUrl);
-        wrapper.appendChild(fallbackBackdrop);
+      const fbUrl = document.createElement('div');
+      fbUrl.style.fontFamily = '"JetBrains Mono", monospace';
+      fbUrl.style.fontSize = '18px';
+      fbUrl.style.color = room.profile.accentHex;
 
-        let imgEl: HTMLImageElement | null = null;
-        const shot = proj.screenshots[0];
-        if (shot) {
-          imgEl = document.createElement('img');
-          imgEl.src = shot;
-          imgEl.alt = `${proj.title} preview`;
-          imgEl.referrerPolicy = 'no-referrer';
-          imgEl.style.position = 'absolute';
-          imgEl.style.inset = '0';
-          imgEl.style.width = '100%';
-          imgEl.style.height = '100%';
-          imgEl.style.objectFit = 'cover';
-          imgEl.style.display = 'block';
-          imgEl.style.pointerEvents = 'none';
-          imgEl.onerror = () => {
-            if (imgEl) imgEl.style.display = 'none';
-          };
-          wrapper.appendChild(imgEl);
-        }
+      fallbackBackdrop.appendChild(fbTitle);
+      fallbackBackdrop.appendChild(fbUrl);
+      slideStage.appendChild(fallbackBackdrop);
 
-        let iframeEl: HTMLIFrameElement | null = null;
-        const safeUrl = isSafeEmbedUrl(proj.liveUrl) ? proj.liveUrl : '';
-        if (safeUrl) {
-          iframeEl = document.createElement('iframe');
-          iframeEl.src = 'about:blank';
-          iframeEl.title = `${proj.title} live wall preview`;
-          iframeEl.loading = 'lazy';
-          iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
-          iframeEl.style.position = 'absolute';
-          iframeEl.style.inset = '0';
-          iframeEl.style.width = '100%';
-          iframeEl.style.height = '100%';
-          iframeEl.style.border = '0';
-          iframeEl.style.display = 'none';
-          iframeEl.style.backgroundColor = shot ? 'transparent' : '#080E1B';
-          iframeEl.style.pointerEvents = 'none';
-          wrapper.appendChild(iframeEl);
-        }
+      const imgEl = document.createElement('img');
+      imgEl.referrerPolicy = 'no-referrer';
+      imgEl.style.position = 'absolute';
+      imgEl.style.inset = '0';
+      imgEl.style.width = '100%';
+      imgEl.style.height = '100%';
+      imgEl.style.objectFit = 'cover';
+      imgEl.style.display = 'none';
+      imgEl.style.pointerEvents = 'none';
+      imgEl.onerror = () => {
+        imgEl.style.display = 'none';
+      };
+      slideStage.appendChild(imgEl);
 
-        const cssObj = new CSS3DObject(wrapper);
-        cssObj.position.copy(anchor.screenWorldPos);
-        cssObj.rotation.set(0, anchor.screenYaw, 0);
-        cssObj.scale.set(anchor.screenWidth / domW, anchor.screenHeight / domH, 1);
-        cssObj.visible = false;
-        cssVesselGroup.add(cssObj);
+      const iframeEl = document.createElement('iframe');
+      iframeEl.src = 'about:blank';
+      iframeEl.title = `${room.profile.fullName} PC studio live preview`;
+      iframeEl.loading = 'lazy';
+      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+      iframeEl.style.position = 'absolute';
+      iframeEl.style.inset = '0';
+      iframeEl.style.width = '100%';
+      iframeEl.style.height = '100%';
+      iframeEl.style.border = '0';
+      iframeEl.style.display = 'none';
+      iframeEl.style.backgroundColor = '#07090D';
+      iframeEl.style.pointerEvents = 'none';
+      slideStage.appendChild(iframeEl);
 
-        activeWallOverlays.push({
-          anchor,
-          cssObj,
-          wrapper,
-          iframe: iframeEl,
-          liveUrl: safeUrl,
-          iframeLoadedSrc: '',
-          img: imgEl,
-          lastMode: null,
-          lastInteractive: null,
-        });
-      }
+      const cssObj = new CSS3DObject(wrapper);
+      cssObj.position.copy(anchor.screenWorldPos);
+      cssObj.rotation.set(0, anchor.screenYaw, 0);
+      cssObj.scale.set(anchor.screenWidth / domW, anchor.screenHeight / domH, 1);
+      cssObj.visible = false;
+      cssVesselGroup.add(cssObj);
+
+      const ov: WallCssOverlay = {
+        anchor,
+        cssObj,
+        wrapper,
+        slideStage,
+        fbTitle,
+        fbUrl,
+        img: imgEl,
+        iframe: iframeEl,
+        currentProjectId: null,
+        currentIndex: activeProjIdx,
+        liveUrl: '',
+        iframeLoadedSrc: '',
+        lastMode: null,
+        lastInteractive: null,
+        accentHex: room.profile.accentHex,
+      };
+      applyOverlayProject(ov, initialProj, activeProjIdx);
+      activeWallOverlays.push(ov);
     };
 
     const disposeGroup = (group: THREE.Group, textures: THREE.Texture[]) => {
@@ -524,8 +615,13 @@ export function CyberWorld3D({
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
           mesh.geometry.dispose();
-          if (Array.isArray(mesh.material)) mesh.material.forEach((mat) => mat.dispose());
-          else mesh.material.dispose();
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((mat) => {
+              if (!mat.userData?.shared) mat.dispose();
+            });
+          } else if (mesh.material && !mesh.material.userData?.shared) {
+            mesh.material.dispose();
+          }
         }
       });
     };
@@ -603,6 +699,7 @@ export function CyberWorld3D({
       lastEmittedHoverKey = key;
       hoveredProjectIdRef.current = target?.kind === 'project' ? (target.projectId ?? null) : null;
       onHoverTargetRef.current?.(target);
+      wakeLoopRef.current?.();
     };
 
     const updatePointer = (e: PointerEvent) => {
@@ -629,7 +726,21 @@ export function CyberWorld3D({
           return;
         }
       } else {
-        // 1. Project Wall Frames
+        // 1. 3D PC Swipe Wing Paddles (Prev / Next Project)
+        const swipeTargets = builtRooms.flatMap((r) => r.pcSwipeTargets);
+        if (swipeTargets.length > 0) {
+          const swipeHits = raycaster.intersectObjects(swipeTargets, false);
+          if (swipeHits.length > 0) {
+            const dir = swipeHits[0].object.userData.pcSwipeDir as -1 | 1 | undefined;
+            const devId = swipeHits[0].object.userData.developerId as string | undefined;
+            if (dir && onStepProjectRef.current) {
+              onStepProjectRef.current(dir, devId);
+              return;
+            }
+          }
+        }
+
+        // 2. Hero PC Project Display Screen
         const wallFrames = builtRooms.flatMap((r) => r.projectFrameTargets);
         if (wallFrames.length > 0) {
           const frameHits = raycaster.intersectObjects(wallFrames, false);
@@ -642,7 +753,7 @@ export function CyberWorld3D({
           }
         }
 
-        // 2. Developer Desk + Seated Avatar
+        // 3. Developer Desk + Seated Avatar
         const deskProxies = builtRooms.map((r) => r.deskHitProxy);
         if (deskProxies.length > 0) {
           const deskHits = raycaster.intersectObjects(deskProxies, false);
@@ -655,7 +766,7 @@ export function CyberWorld3D({
           }
         }
 
-        // 3. Studio Lounge
+        // 4. Studio Lounge
         const loungeProxies = builtRooms.map((r) => r.loungeHitProxy);
         if (loungeProxies.length > 0) {
           const loungeHits = raycaster.intersectObjects(loungeProxies, false);
@@ -668,7 +779,7 @@ export function CyberWorld3D({
           }
         }
 
-        // 4. Floor Studio Fallback
+        // 5. Floor Studio Fallback
         const proxies = builtRooms.map((r) => r.hitProxy);
         const roomHits = raycaster.intersectObjects(proxies, false);
         if (roomHits.length > 0) {
@@ -694,13 +805,28 @@ export function CyberWorld3D({
           renderer.domElement.style.cursor = 'pointer';
           emitHoverTarget({
             kind: 'gate',
-            label: 'Front Doors',
-            hint: 'Click doors or scroll to go inside',
+            label: 'Observatory Entrance',
+            hint: 'Click doors or scroll to step inside',
           });
         } else {
           renderer.domElement.style.cursor = 'grab';
           emitHoverTarget(null);
         }
+        return;
+      }
+
+      const swipeTargets = builtRooms.flatMap((r) => r.pcSwipeTargets);
+      const swipeHits = swipeTargets.length ? raycaster.intersectObjects(swipeTargets, false) : [];
+      if (swipeHits.length > 0) {
+        const dir = swipeHits[0].object.userData.pcSwipeDir as -1 | 1 | undefined;
+        const devId = swipeHits[0].object.userData.developerId as string | undefined;
+        renderer.domElement.style.cursor = 'pointer';
+        emitHoverTarget({
+          kind: 'project',
+          label: dir === -1 ? 'Previous Project' : 'Next Project',
+          hint: 'Click to swipe workstation screen',
+          developerId: devId,
+        });
         return;
       }
 
@@ -714,8 +840,8 @@ export function CyberWorld3D({
         renderer.domElement.style.cursor = 'pointer';
         emitHoverTarget({
           kind: 'project',
-          label: matchedProj?.title ?? 'Project Screen',
-          hint: 'Click screen to preview on phone and desktop',
+          label: matchedProj?.title ?? 'Studio PC Display',
+          hint: 'Click screen to inspect on desktop & mobile',
           projectId: projId,
         });
         return;
@@ -729,8 +855,8 @@ export function CyberWorld3D({
         renderer.domElement.style.cursor = 'pointer';
         emitHoverTarget({
           kind: 'desk',
-          label: matchedDev ? `${matchedDev.fullName}'s Desk` : 'Developer Desk',
-          hint: 'Click desk to see profile & skills',
+          label: matchedDev ? `${matchedDev.fullName}'s Desk` : 'Architect Desk',
+          hint: 'Click desk to view profile & stack',
           developerId: devBioId,
         });
         return;
@@ -743,8 +869,8 @@ export function CyberWorld3D({
         renderer.domElement.style.cursor = 'pointer';
         emitHoverTarget({
           kind: 'lounge',
-          label: 'Seating Area',
-          hint: 'Click to look at the seating corner',
+          label: 'Studio Lounge',
+          hint: 'Click to view seating corner',
           developerId: loungeDevId,
         });
         return;
@@ -826,7 +952,6 @@ export function CyberWorld3D({
     window.addEventListener('scroll', markInteraction, { passive: true });
     window.addEventListener('resize', markInteraction, { passive: true });
     renderer.domElement.addEventListener('pointerdown', markInteraction, { passive: true });
-    renderer.domElement.addEventListener('pointermove', markInteraction, { passive: true });
     renderer.domElement.addEventListener('wheel', markInteraction, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -852,6 +977,12 @@ export function CyberWorld3D({
 
     let lastRenderAt = 0;
     let viewOffsetFrac = 0;
+    let lastCssRenderSig = '';
+    let lastFocusedProjectId: string | null = null;
+    let focusedProjectChangedAt = 0;
+    let lastFilterBlur = '';
+    let currentLiftFloorY = 0;
+    const warmIframeQueue: string[] = [];
 
     function tick() {
       if (disposed) return;
@@ -860,26 +991,40 @@ export function CyberWorld3D({
         return;
       }
 
+      const nowMs = performance.now();
+
       if (!isHomeTourRef.current && !isSoftwareGl) {
-        const nowMs = performance.now();
-        if (nowMs - lastRenderAt < 33) {
-          frameId = requestAnimationFrame(tick);
-          return;
+        renderer.render(scene, camera);
+        if (cssRenderer.domElement.style.display !== 'none') {
+          cssRenderer.domElement.style.display = 'none';
         }
-        lastRenderAt = nowMs;
+        isSleeping = true;
+        return;
       }
+
+      const outdoorIdle =
+        !userDraggingRef.current &&
+        Math.abs(scrollVelocity) < 0.02 &&
+        Math.abs(rawScrollProgress - smoothScrollProgress) < 0.001 &&
+        nowMs - lastInteractionAt > 900;
+
+      if (!isSoftwareGl && outdoorIdle && nowMs - lastRenderAt < 33) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
+      lastRenderAt = nowMs;
 
       const rawDelta = clock.getDelta();
       const delta = Math.min(rawDelta, 0.1);
       const elapsed = clock.getElapsedTime();
 
-      if (!isSoftwareGl && isHomeTourRef.current && rawDelta > 0.001 && rawDelta < 0.25) {
+      if (!isSoftwareGl && isHomeTourRef.current && rawDelta > 0.001 && rawDelta < 0.25 && !outdoorIdle) {
         perfWindowElapsed += rawDelta;
         perfWindowFrames += 1;
         if (perfWindowElapsed >= 1.8 && perfWindowFrames >= 16) {
           const avgMs = (perfWindowElapsed / perfWindowFrames) * 1000;
           const nowPerf = performance.now();
-          if (avgMs > 36 && nowPerf - lastQualityStepAt > 4000) {
+          if (avgMs > 25 && nowPerf - lastQualityStepAt > 3500) {
             if (qualityTier === 'high') {
               applyQualityTier('medium');
               lastQualityStepAt = nowPerf;
@@ -899,7 +1044,7 @@ export function CyberWorld3D({
       const halfHorizTan =
         Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * Math.max(camera.aspect, 0.38);
       const portraitWallDist = isPortrait
-        ? THREE.MathUtils.clamp(5.05 / halfHorizTan, 5.2, 12.6)
+        ? THREE.MathUtils.clamp(4.7 / halfHorizTan, 5.0, 10.8)
         : 4.55;
 
       smoothScrollProgress = THREE.MathUtils.damp(smoothScrollProgress, rawScrollProgress, 6.2, delta);
@@ -917,9 +1062,25 @@ export function CyberWorld3D({
 
       const activeRoomIdx = activeTour?.phase === 'room' ? activeTour.activeRoomIndex : 0;
       const insideRoomPhase = activeTour?.phase === 'room';
-      island.update(elapsed, !insideRoomPhase || activeRoomIdx === 0);
+      const insideRooftopPhase = activeTour?.phase === 'rooftop';
+      const rooftopProg = insideRooftopPhase && activeTour ? activeTour.rooftopProgress : 0;
 
-      // Gentle buoyant oceanic heave/pitch/roll outdoors, smoothly stabilized once inside suites
+      // Allow OrbitControls to look steeply upward into the night sky during the rooftop telescope zoom
+      if (insideRooftopPhase) {
+        controls.maxPolarAngle = Math.PI * 0.92;
+        controls.minPolarAngle = 0.05;
+      } else {
+        controls.maxPolarAngle = Math.PI * 0.485;
+        controls.minPolarAngle = 0.16;
+      }
+
+      const showOceanDetail =
+        (!insideRoomPhase && !insideRooftopPhase) ||
+        (insideRoomPhase && activeRoomIdx === 0) ||
+        (insideRooftopPhase && rooftopProg < 0.56);
+      island.update(elapsed, showOceanDetail);
+
+      // Gentle buoyant oceanic heave/pitch/roll outdoors, smoothly stabilized indoors & inside telescope lock
       const targetMotion = activeTour
         ? activeTour.phase === 'drone'
           ? 1.0
@@ -927,7 +1088,9 @@ export function CyberWorld3D({
             ? 1.0 - smoothstep01(activeTour.phaseProgress) * 0.65
             : activeTour.phase === 'atrium'
               ? (1.0 - smoothstep01(activeTour.phaseProgress)) * 0.35
-              : 0.0
+              : activeTour.phase === 'rooftop'
+                ? (rooftopProg < 0.38 ? 0.1 : 0.0)
+                : 0.0
         : 0.38;
       currentMotionScale = THREE.MathUtils.damp(currentMotionScale, targetMotion, 3.6, delta);
       vesselGroup.position.y =
@@ -948,9 +1111,33 @@ export function CyberWorld3D({
         hq.gateLight.intensity = isGateOpen
           ? 3.2 + smoothScrollProgress * 1.4
           : 5.4 + Math.sin(elapsed * 2.0) * 0.6 + scrollVelocity * 2.0;
+
+        // Animate rooftop party DJ platters, equalizer bars & celebrating guests
+        const partyVisible =
+          insideRooftopPhase ||
+          activeTour?.phase === 'drone' ||
+          (insideRoomPhase && activeRoomIdx >= Math.max(builtRooms.length - 1, 0));
+        hq.rooftopLight.visible = insideRooftopPhase;
+        if (partyVisible && (!insideRooftopPhase || rooftopProg < 0.72)) {
+          for (let p = 0; p < hq.rooftopAnimatedParts.length; p++) {
+            const obj = hq.rooftopAnimatedParts[p];
+            const kind = obj.userData?.partyAnim;
+            if (kind === 'spin') {
+              obj.rotation.y += delta * 2.4;
+            } else if (kind === 'eq') {
+              const phase = (obj.userData.phase as number) || 0;
+              obj.scale.y = 0.4 + 0.8 * Math.abs(Math.sin(elapsed * 6.5 + phase));
+            } else if (kind === 'dance') {
+              const baseY = (obj.userData.baseY as number) || obj.position.y;
+              const phase = (obj.userData.phase as number) || 0;
+              obj.position.y = baseY + Math.abs(Math.sin(elapsed * 4.2 + phase)) * 0.1;
+              obj.rotation.z = Math.sin(elapsed * 2.1 + phase) * 0.055;
+            }
+          }
+        }
       }
 
-      atriumSkyLight.visible = !insideRoomPhase || activeRoomIdx === 0;
+      atriumSkyLight.visible = !insideRoomPhase && !insideRooftopPhase ? true : insideRoomPhase && activeRoomIdx === 0;
       atriumSkyLight.color.copy(cSky).lerp(cAccent, currentBreachMix);
       atriumSkyLight.intensity = 5.5 + currentBreachMix * 2.5 + scrollVelocity * 1.4;
 
@@ -960,10 +1147,18 @@ export function CyberWorld3D({
         const room = builtRooms[i];
         const isSelected = insideRoomPhase && i === activeRoomIdx;
         const nearActiveRoom = Math.abs(i - activeRoomIdx) <= 1;
-        room.anchorGroup.visible = !insideRoomPhase || nearActiveRoom;
-        room.roomLight.visible = insideRoomPhase
-          ? nearActiveRoom
-          : activeTour?.phase === 'atrium' && i <= 1;
+        const keepTopForRooftop =
+          insideRooftopPhase &&
+          i === Math.max(builtRooms.length - 1, 0) &&
+          rooftopProg < 0.34;
+        room.anchorGroup.visible = insideRooftopPhase
+          ? keepTopForRooftop
+          : !insideRoomPhase || nearActiveRoom;
+        room.roomLight.visible = insideRooftopPhase
+          ? keepTopForRooftop
+          : insideRoomPhase
+            ? nearActiveRoom
+            : activeTour?.phase === 'atrium' && i <= 1;
         room.roomLight.intensity = isSelected
           ? 5.2 + scrollVelocity * 0.9
           : 2.6 + scrollVelocity * 0.6;
@@ -972,15 +1167,29 @@ export function CyberWorld3D({
           room.animatedParts[j].rotation.y = Math.sin(elapsed * 0.8 + i * 1.7) * 0.14;
         }
 
+        if (isSelected && activeTour) {
+          const activeProjIdx = Math.min(
+            activeTour.activeProjectIndex,
+            Math.max(room.profile.projects.length - 1, 0),
+          );
+          const activeProj = room.profile.projects[activeProjIdx] ?? null;
+          updateRoomPcScreenProject(
+            room,
+            activeProj,
+            activeProjIdx,
+            room.profile.projects.length,
+          );
+        }
+
         for (let f = 0; f < room.wallFrames.length; f++) {
           const anchor = room.wallFrames[f];
           if (anchor.highlightMat) {
             const isHovered = Boolean(hoveredId && anchor.projectId === hoveredId);
             const isFocused =
               isSelected &&
-              activeTour &&
-              activeTour.activeProjectIndex === f &&
-              activeTour.roomProgress >= 0.14;
+              activeTour != null &&
+              activeTour.roomProgress >= 0.18 &&
+              activeTour.roomProgress < 0.86;
             const targetEmissive = isHovered ? 3.2 : isFocused ? 2.2 : 1.35;
             anchor.highlightMat.emissiveIntensity = THREE.MathUtils.damp(
               anchor.highlightMat.emissiveIntensity,
@@ -994,6 +1203,13 @@ export function CyberWorld3D({
 
       const towerHeight = hq?.totalHeight ?? FLOOR_HEIGHT * 2;
       const preset = cameraPresetRef.current;
+      const shaftX = hq?.elevatorShaftX ?? -15.45;
+      const shaftZ = hq?.elevatorShaftZ ?? 2.0;
+      const lastRoomY = Math.max(builtRooms.length - 1, 0) * FLOOR_HEIGHT;
+      const rooftopBaseY = hq?.rooftopY ?? lastRoomY + 6.9;
+
+      // Default panoramic glass lift cab floor Y (overridden smoothly during floor & rooftop lift rides)
+      let desiredLiftCabY = -1.36;
 
       if (!userDraggingRef.current) {
         if (!activeTour) {
@@ -1012,6 +1228,7 @@ export function CyberWorld3D({
 
           _targetCamPos.copy(_dronePos).lerp(_gatePos, approachT);
           _targetLookAt.copy(_droneLook).lerp(_gateLook, approachT);
+          desiredLiftCabY = Math.sin(elapsed * 0.3) * 1.4 + 2.2;
         } else if (activeTour.phase === 'gate') {
           const gp = activeTour.phaseProgress;
           if (gp < 0.36) {
@@ -1029,6 +1246,7 @@ export function CyberWorld3D({
             _targetCamPos.copy(_gatePos).lerp(_entryPos, passT);
             _targetLookAt.copy(_gateLook).lerp(_entryLook, passT);
           }
+          desiredLiftCabY = -1.36;
         } else if (activeTour.phase === 'atrium') {
           const atriumT = smoothstep01(activeTour.phaseProgress);
           const firstRoom = builtRooms[0];
@@ -1038,13 +1256,69 @@ export function CyberWorld3D({
           if (firstRoom) {
             const ry = firstRoom.anchorGroup.position.y;
             const rz = firstRoom.anchorGroup.position.z;
-            _roomThresholdPos.set(0, ry + 1.9, rz + 14.2 * aspectScale);
-            _roomThresholdLook.set(0, ry + 0.85, rz - 1.5);
+            _roomThresholdPos.set(0, ry + 1.95, rz + 14.2 * aspectScale);
+            _roomThresholdLook.set(0, ry + 0.85, rz - 1.2);
             _targetCamPos.copy(_entryPos).lerp(_roomThresholdPos, atriumT);
             _targetLookAt.copy(_entryLook).lerp(_roomThresholdLook, atriumT);
           } else {
             _targetCamPos.copy(_entryPos);
             _targetLookAt.copy(_entryLook);
+          }
+          desiredLiftCabY = -1.36;
+        } else if (activeTour.phase === 'rooftop') {
+          const rp = activeTour.rooftopProgress;
+          const pivot = hq?.telescopePivotLocal ?? _teleBehind.set(0, rooftopBaseY + 1.72, 4.8);
+          const dir =
+            hq?.telescopeLookDir ?? MOON_WORLD_POS.clone().sub(pivot).normalize();
+
+          _liftCamPos.set(shaftX, rooftopBaseY + 1.92, shaftZ);
+          _liftLookAt.set(-4.5, rooftopBaseY + 2.05, -2.5);
+          _liftWayPos.set(-10.8, rooftopBaseY + 2.55, 7.2);
+          _terracePos.set(-6.4, rooftopBaseY + 3.15, 10.6);
+          _terraceLook.set(0.3, rooftopBaseY + 1.85, -2.5);
+          _teleBehind.copy(pivot).addScaledVector(dir, -3.4);
+          _teleFront.copy(pivot).addScaledVector(dir, 3.0);
+          const moonZoomOffset = isPortrait
+            ? -Math.max(84, 42 / Math.max(camera.aspect, 0.42))
+            : -76;
+          _moonZoomPos.copy(MOON_WORLD_POS).addScaledVector(dir, moonZoomOffset);
+
+          if (rp < 0.24) {
+            // Smooth quintic Glass Lift ride from last developer floor up onto the Rooftop Party Terrace
+            const liftRoofT = smootherstep01(rp / 0.24);
+            const liftEyeY = THREE.MathUtils.lerp(lastRoomY + 0.58, rooftopBaseY + 1.92, liftRoofT);
+            desiredLiftCabY = THREE.MathUtils.lerp(lastRoomY - 1.36, rooftopBaseY, liftRoofT);
+            _targetCamPos.set(shaftX, liftEyeY, shaftZ);
+            _targetLookAt.set(
+              THREE.MathUtils.lerp(-5.5, -4.5, liftRoofT),
+              THREE.MathUtils.lerp(lastRoomY + 0.85, rooftopBaseY + 2.05, liftRoofT),
+              THREE.MathUtils.lerp(0.2, -2.5, liftRoofT),
+            );
+          } else if (rp < 0.46) {
+            // Curved Bezier walk off the rooftop lift onto the open-air party terrace
+            const terraceT = smootherstep01((rp - 0.24) / 0.22);
+            desiredLiftCabY = rooftopBaseY;
+            evalQuadBezier(_targetCamPos, _liftCamPos, _liftWayPos, _terracePos, terraceT);
+            _targetLookAt.copy(_liftLookAt).lerp(_terraceLook, terraceT);
+          } else if (rp < 0.67) {
+            // Step behind the observatory telescope and glide straight into its optical moon axis
+            desiredLiftCabY = rooftopBaseY;
+            const teleT = smootherstep01((rp - 0.46) / 0.21);
+            if (teleT < 0.55) {
+              const enterT = smootherstep01(teleT / 0.55);
+              _targetCamPos.copy(_terracePos).lerp(_teleBehind, enterT);
+              _targetLookAt.copy(_terraceLook).lerp(MOON_WORLD_POS, enterT);
+            } else {
+              const boreT = smootherstep01((teleT - 0.55) / 0.45);
+              _targetCamPos.copy(_teleBehind).lerp(_teleFront, boreT);
+              _targetLookAt.copy(MOON_WORLD_POS);
+            }
+          } else {
+            // Optical zoom across night sky toward cratered Full Moon
+            desiredLiftCabY = rooftopBaseY;
+            const moonT = smootherstep01((rp - 0.67) / 0.33);
+            _targetCamPos.copy(_teleFront).lerp(_moonZoomPos, moonT);
+            _targetLookAt.copy(MOON_WORLD_POS);
           }
         } else {
           const focusedRoom = builtRooms[activeTour.activeRoomIndex];
@@ -1052,9 +1326,13 @@ export function CyberWorld3D({
             const ry = focusedRoom.anchorGroup.position.y;
             const rz = focusedRoom.anchorGroup.position.z;
             const baseDist = 14.2 * aspectScale;
+            desiredLiftCabY = ry - 1.36;
 
             _roomThresholdPos.set(0, ry + 1.95, rz + baseDist);
             _roomThresholdLook.set(0, ry + 0.85, rz - 1.2);
+            _liftWayPos.set(-9.6, ry + 1.05, 5.4);
+            _liftCamPos.set(shaftX, ry + 0.58, shaftZ);
+            _liftLookAt.set(-5.5, ry + 0.85, 0.2);
 
             if (preset === 'gallery') {
               _targetCamPos.set(0, ry + 2.05, rz + 13.6 * aspectScale);
@@ -1066,19 +1344,15 @@ export function CyberWorld3D({
               _targetCamPos.set(-3.4, ry + 0.82, rz + 5.5 * aspectScale);
               _targetLookAt.set(-6.3, ry - 0.18, rz + 2.35);
             } else if (preset === 'screen') {
-              const frameIdx = Math.min(
-                activeTour.activeProjectIndex,
-                Math.max(focusedRoom.wallFrames.length - 1, 0),
-              );
-              const anchor = focusedRoom.wallFrames[frameIdx];
+              const anchor = focusedRoom.wallFrames[0];
               if (anchor) {
                 _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                const focusShift = sideShift * 0.6;
+                const focusShift = sideShift * 0.7;
                 const zoomDist = isPortrait
                   ? portraitWallDist
                   : interactiveProjectIdRef.current
-                    ? 3.85
-                    : 4.25;
+                    ? 5.05
+                    : 5.55;
                 _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, focusShift);
                 _frameCamPos.copy(_frameCamLook).addScaledVector(anchor.worldNormal, zoomDist);
                 _frameCamPos.y = anchor.worldPos.y + 0.12;
@@ -1089,36 +1363,53 @@ export function CyberWorld3D({
                 _targetLookAt.copy(_roomThresholdLook);
               }
             } else {
-              // Auto scroll-driven choreography
+              // Auto scroll-driven choreography + Smooth C2 Curved Glass Lift between floors
               const projCount = focusedRoom.profile.projects.length;
               const rp = activeTour.roomProgress;
+              const heroAnchor = focusedRoom.wallFrames[0] ?? null;
 
-              if (projCount === 0) {
-                const pan = (rp - 0.5) * 3.8;
+              if (rp < 0.18) {
+                if (activeTour.activeRoomIndex > 0) {
+                  const prevRy = (activeTour.activeRoomIndex - 1) * FLOOR_HEIGHT;
+                  if (rp < 0.11) {
+                    const liftT = smootherstep01(rp / 0.11);
+                    const curLiftY = THREE.MathUtils.lerp(prevRy, ry, liftT);
+                    desiredLiftCabY = curLiftY - 1.36;
+                    _targetCamPos.set(shaftX, curLiftY + 0.58, shaftZ);
+                    _targetLookAt.set(
+                      -5.5,
+                      curLiftY + 0.85 + Math.sin(liftT * Math.PI) * 0.35,
+                      0.2,
+                    );
+                  } else {
+                    const stepOutT = smootherstep01((rp - 0.11) / 0.07);
+                    desiredLiftCabY = ry - 1.36;
+                    evalQuadBezier(_targetCamPos, _liftCamPos, _liftWayPos, _roomThresholdPos, stepOutT);
+                    _targetLookAt.copy(_liftLookAt).lerp(_roomThresholdLook, stepOutT);
+                  }
+                } else {
+                  const arriveT = smootherstep01(rp / 0.18);
+                  _entryPos.set(0, ry + 2.6, rz + baseDist + 3.2);
+                  _targetCamPos.copy(_entryPos).lerp(_roomThresholdPos, arriveT);
+                  _targetLookAt.copy(_roomThresholdLook);
+                }
+              } else if (projCount === 0 && rp < 0.86) {
+                const pan = ((rp - 0.18) / 0.68 - 0.5) * 3.8;
                 const emptyShift = isPortrait ? 0 : 1.1;
                 _targetCamPos.set(emptyShift + pan * 0.5, ry + 2.0, rz + baseDist);
                 _targetLookAt.set(emptyShift + pan * 0.25, ry + 0.85, rz - 1.2);
-              } else if (rp < 0.14) {
-                const arriveT = smoothstep01(rp / 0.14);
-                _entryPos.set(0, ry + 2.6, rz + baseDist + 3.2);
-                _targetCamPos.copy(_entryPos).lerp(_roomThresholdPos, arriveT);
-                _targetLookAt.copy(_roomThresholdLook);
-              } else if (rp < 0.92) {
-                const frameIdx = Math.min(
-                  activeTour.activeProjectIndex,
-                  Math.max(focusedRoom.wallFrames.length - 1, 0),
-                );
-                const anchor = focusedRoom.wallFrames[frameIdx];
-                if (anchor) {
-                  _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                  const zoomDist = portraitWallDist;
-                  const pushPull = (1 - smoothstep01(activeTour.projectProgress / 0.36)) * 1.3;
+              } else if (rp < 0.86) {
+                if (heroAnchor) {
+                  _camRight.set(heroAnchor.worldNormal.z, 0, -heroAnchor.worldNormal.x).normalize();
+                  const pcDist = isPortrait ? Math.max(portraitWallDist, 6.4) : 5.95;
+                  const pushPull = (1 - smoothstep01(activeTour.projectProgress / 0.36)) * 0.7;
+                  const subtleDrift = Math.sin(activeTour.projectProgress * Math.PI) * 0.18;
 
-                  _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
+                  _frameCamLook.copy(heroAnchor.worldPos).addScaledVector(_camRight, sideShift * 0.75 + subtleDrift * 0.25);
                   _frameCamPos
                     .copy(_frameCamLook)
-                    .addScaledVector(anchor.worldNormal, zoomDist + pushPull);
-                  _frameCamPos.y = anchor.worldPos.y + 0.1;
+                    .addScaledVector(heroAnchor.worldNormal, pcDist + pushPull);
+                  _frameCamPos.y = heroAnchor.worldPos.y + 0.14;
 
                   if (activeTour.activeProjectIndex === 0 && activeTour.projectProgress < 0.35) {
                     const firstZoomT = smoothstep01(activeTour.projectProgress / 0.35);
@@ -1133,40 +1424,103 @@ export function CyberWorld3D({
                   _targetLookAt.copy(_roomThresholdLook);
                 }
               } else {
-                const exitT = smoothstep01((rp - 0.92) / 0.08);
-                const lastFrameIdx = Math.min(
-                  Math.max(projCount - 1, 0),
-                  Math.max(focusedRoom.wallFrames.length - 1, 0),
-                );
-                const anchor = focusedRoom.wallFrames[lastFrameIdx];
-                if (anchor) {
-                  _camRight.set(anchor.worldNormal.z, 0, -anchor.worldNormal.x).normalize();
-                  const zoomDist = portraitWallDist;
-                  _frameCamLook.copy(anchor.worldPos).addScaledVector(_camRight, sideShift);
-                  _frameCamPos.copy(_frameCamLook).addScaledVector(anchor.worldNormal, zoomDist);
-                  _frameCamPos.y = anchor.worldPos.y + 0.1;
-                  _targetCamPos.copy(_frameCamPos).lerp(_roomThresholdPos, exitT);
-                  _targetLookAt.copy(_frameCamLook).lerp(_roomThresholdLook, exitT);
+                if (heroAnchor && projCount > 0) {
+                  _camRight.set(heroAnchor.worldNormal.z, 0, -heroAnchor.worldNormal.x).normalize();
+                  const pcDist = isPortrait ? Math.max(portraitWallDist, 6.4) : 5.95;
+                  _frameCamLook.copy(heroAnchor.worldPos).addScaledVector(_camRight, sideShift * 0.75);
+                  _frameCamPos.copy(_frameCamLook).addScaledVector(heroAnchor.worldNormal, pcDist);
+                  _frameCamPos.y = heroAnchor.worldPos.y + 0.14;
                 } else {
-                  _targetCamPos.copy(_roomThresholdPos);
-                  _targetLookAt.copy(_roomThresholdLook);
+                  _frameCamPos.copy(_roomThresholdPos);
+                  _frameCamLook.copy(_roomThresholdLook);
+                }
+
+                if (rp < 0.91) {
+                  const pullT = smootherstep01((rp - 0.86) / 0.05);
+                  _targetCamPos.copy(_frameCamPos).lerp(_roomThresholdPos, pullT);
+                  _targetLookAt.copy(_frameCamLook).lerp(_roomThresholdLook, pullT);
+                } else {
+                  const walkLiftT = smootherstep01((rp - 0.91) / 0.09);
+                  evalQuadBezier(_targetCamPos, _roomThresholdPos, _liftWayPos, _liftCamPos, walkLiftT);
+                  if (walkLiftT < 0.45) {
+                    _targetLookAt.copy(_roomThresholdLook).lerp(_liftCamPos, walkLiftT / 0.45);
+                  } else {
+                    _targetLookAt.copy(_liftCamPos).lerp(_liftLookAt, (walkLiftT - 0.45) / 0.55);
+                  }
                 }
               }
             }
           }
         }
 
-        const camRate = preset !== 'auto' ? 5.2 : 4.2;
+        const isLiftingOrRooftop =
+          insideRooftopPhase ||
+          (insideRoomPhase &&
+            activeTour != null &&
+            (activeTour.roomProgress < 0.18 || activeTour.roomProgress >= 0.86));
+        const camRate =
+          insideRooftopPhase && rooftopProg >= 0.45
+            ? 5.0
+            : isLiftingOrRooftop
+              ? 6.4
+              : preset !== 'auto'
+                ? 5.2
+                : 4.6;
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetCamPos.x, camRate, delta);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetCamPos.y, camRate, delta);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, _targetCamPos.z, camRate, delta);
 
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, _targetLookAt.x, 4.8, delta);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, _targetLookAt.y, 4.8, delta);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, 4.8, delta);
+        const lookRate = isLiftingOrRooftop ? 6.2 : 5.0;
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, _targetLookAt.x, lookRate, delta);
+        controls.target.y = THREE.MathUtils.damp(controls.target.y, _targetLookAt.y, lookRate, delta);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, lookRate, delta);
       }
 
-      const wantOffset = isPortrait && activeTour?.phase === 'room' ? 0.06 : 0;
+      if (hq) {
+        currentLiftFloorY = THREE.MathUtils.damp(currentLiftFloorY, desiredLiftCabY, 16, delta);
+        hq.elevatorCar.position.y = currentLiftFloorY;
+      }
+
+      // Telescope telephoto optical magnification (frames full cratered Moon inside reticle)
+      const wantFov =
+        insideRooftopPhase && rooftopProg > 0.52
+          ? baseAspectFov - smootherstep01((rooftopProg - 0.52) / 0.48) * 8
+          : baseAspectFov;
+      if (Math.abs(camera.fov - wantFov) > 0.02) {
+        camera.fov = THREE.MathUtils.damp(camera.fov, wantFov, 5.2, delta);
+        camera.updateProjectionMatrix();
+      }
+
+      // Fade crisp engraved lunar tribute cleanly as telescope focuses onto the Moon
+      const targetTributeOpacity =
+        insideRooftopPhase && rooftopProg >= 0.56
+          ? smootherstep01((rooftopProg - 0.56) / 0.24) * 0.98
+          : 0;
+      island.moonTributeMat.opacity = THREE.MathUtils.damp(
+        island.moonTributeMat.opacity,
+        targetTributeOpacity,
+        7,
+        delta,
+      );
+
+      // Brief optical defocus -> autofocus lock strictly during initial telescope Moon zoom
+      let blurPx = 0;
+      if (insideRooftopPhase && rooftopProg >= 0.65 && rooftopProg < 0.85) {
+        const u = (rooftopProg - 0.65) / 0.2;
+        blurPx =
+          u < 0.45
+            ? 8.5 * (1 - u * 0.72)
+            : u < 0.72
+              ? 4.2
+              : 4.2 * (1 - (u - 0.72) / 0.28);
+      }
+      const nextFilter = blurPx > 0.25 ? `blur(${blurPx.toFixed(1)}px)` : '';
+      if (nextFilter !== lastFilterBlur) {
+        lastFilterBlur = nextFilter;
+        renderer.domElement.style.filter = nextFilter;
+      }
+
+      const wantOffset = isPortrait && activeTour?.phase === 'room' ? 0.04 : 0;
       viewOffsetFrac = THREE.MathUtils.damp(viewOffsetFrac, wantOffset, 5, delta);
       if (Math.abs(viewOffsetFrac) > 0.002) {
         const vw = renderer.domElement.clientWidth || 1;
@@ -1188,80 +1542,113 @@ export function CyberWorld3D({
         !breachRef.current;
 
       if (canShowCssWalls && activeTour) {
-        mountWallOverlaysForRoom(activeTour.activeRoomIndex);
-        cssRenderer.domElement.style.display = 'block';
+        const focusedRoom = builtRooms[activeTour.activeRoomIndex];
+        const activeProjIdx = focusedRoom
+          ? Math.min(
+              activeTour.activeProjectIndex,
+              Math.max(focusedRoom.profile.projects.length - 1, 0),
+            )
+          : 0;
+        const activeProj = focusedRoom?.profile.projects[activeProjIdx] ?? null;
+
+        const prevMountedRoom = mountedCssRoomIdx;
+        mountWallOverlaysForRoom(activeTour.activeRoomIndex, activeProjIdx);
+        if (prevMountedRoom !== activeTour.activeRoomIndex) {
+          warmIframeQueue.length = 0;
+          lastCssRenderSig = '';
+        }
+        if (cssRenderer.domElement.style.display !== 'block') {
+          cssRenderer.domElement.style.display = 'block';
+          lastCssRenderSig = '';
+        }
 
         const displayMode = wallDisplayModeRef.current;
         const interactiveId = interactiveProjectIdRef.current;
-        const focusedRoom = builtRooms[activeTour.activeRoomIndex];
-        const focusedFrameAnchor =
-          focusedRoom && focusedRoom.wallFrames.length > 0
-            ? focusedRoom.wallFrames[
-                Math.min(activeTour.activeProjectIndex, focusedRoom.wallFrames.length - 1)
-              ]
-            : null;
-        const focusedLiveProjectId =
-          interactiveId ?? hoveredId ?? focusedFrameAnchor?.projectId ?? null;
+        const focusedLiveProjectId = interactiveId ?? activeProj?.id ?? null;
+
+        if (focusedLiveProjectId !== lastFocusedProjectId) {
+          lastFocusedProjectId = focusedLiveProjectId;
+          focusedProjectChangedAt = nowMs;
+        }
+
+        const settleReady =
+          Boolean(interactiveId) ||
+          (Math.abs(scrollVelocity) < 0.22 && nowMs - focusedProjectChangedAt >= 180);
+
+        let overlayStateChanged = false;
 
         for (let i = 0; i < activeWallOverlays.length; i++) {
           const ov = activeWallOverlays[i];
+          if (activeProj && ov.currentProjectId !== activeProj.id) {
+            applyOverlayProject(ov, activeProj, activeProjIdx);
+            overlayStateChanged = true;
+          }
+
           _toCam.copy(camera.position).sub(ov.anchor.screenWorldPos);
           const dist = _toCam.length();
           const facingFront = _toCam.dot(ov.anchor.worldNormal) > 0.25;
-          ov.cssObj.visible = facingFront && dist < 24;
+          const nextVis = Boolean(activeProj) && facingFront && dist < 24;
+          if (ov.cssObj.visible !== nextVis) {
+            ov.cssObj.visible = nextVis;
+            overlayStateChanged = true;
+          }
 
-          const shouldMountLiveIframe = Boolean(
-            ov.iframe &&
-              ov.liveUrl &&
+          const isTargetProject = Boolean(
+            ov.liveUrl &&
               displayMode === 'live' &&
-              ov.cssObj.visible &&
-              ov.anchor.projectId === focusedLiveProjectId,
+              nextVis &&
+              ov.currentProjectId === focusedLiveProjectId,
           );
 
-          if (ov.iframe) {
-            if (shouldMountLiveIframe) {
-              if (ov.iframeLoadedSrc !== ov.liveUrl) {
-                ov.iframe.src = ov.liveUrl;
-                ov.iframeLoadedSrc = ov.liveUrl;
-              }
-              if (ov.lastMode !== 'live') {
-                ov.iframe.style.display = 'block';
-                ov.lastMode = 'live';
-              }
-            } else {
-              if (ov.iframeLoadedSrc) {
-                ov.iframe.src = 'about:blank';
-                ov.iframeLoadedSrc = '';
-              }
-              if (ov.lastMode !== 'thumbnail') {
-                ov.iframe.style.display = 'none';
-                ov.lastMode = 'thumbnail';
-              }
+          if (isTargetProject && settleReady) {
+            if (ov.iframeLoadedSrc !== ov.liveUrl) {
+              ov.iframe.src = ov.liveUrl;
+              ov.iframeLoadedSrc = ov.liveUrl;
+            }
+            if (ov.lastMode !== 'live') {
+              ov.iframe.style.display = 'block';
+              ov.lastMode = 'live';
+              overlayStateChanged = true;
+            }
+          } else {
+            if (displayMode !== 'live' && ov.iframeLoadedSrc) {
+              ov.iframe.src = 'about:blank';
+              ov.iframeLoadedSrc = '';
+            }
+            if (ov.lastMode !== 'thumbnail') {
+              ov.iframe.style.display = 'none';
+              ov.lastMode = 'thumbnail';
+              overlayStateChanged = true;
             }
           }
 
           const isInteractive = Boolean(
             interactiveId &&
               displayMode === 'live' &&
-              ov.anchor.projectId === interactiveId &&
-              ov.cssObj.visible,
+              ov.currentProjectId === interactiveId &&
+              nextVis,
           );
           if (ov.lastInteractive !== isInteractive) {
             ov.wrapper.style.pointerEvents = isInteractive ? 'auto' : 'none';
-            if (ov.iframe) {
-              ov.iframe.style.pointerEvents = isInteractive ? 'auto' : 'none';
-            }
+            ov.iframe.style.pointerEvents = isInteractive ? 'auto' : 'none';
             ov.lastInteractive = isInteractive;
+            overlayStateChanged = true;
           }
         }
 
-        cssRenderer.render(cssScene, camera);
+        const cssCamSig = `${camera.position.x.toFixed(3)}:${camera.position.y.toFixed(3)}:${camera.position.z.toFixed(3)}:${controls.target.x.toFixed(3)}:${controls.target.y.toFixed(3)}:${controls.target.z.toFixed(3)}:${vesselGroup.position.y.toFixed(3)}:${vesselGroup.rotation.z.toFixed(4)}:${viewOffsetFrac.toFixed(3)}`;
+        if (overlayStateChanged || cssCamSig !== lastCssRenderSig) {
+          cssRenderer.render(cssScene, camera);
+          lastCssRenderSig = cssCamSig;
+        }
       } else if (cssRenderer.domElement.style.display !== 'none') {
         cssRenderer.domElement.style.display = 'none';
+        lastCssRenderSig = '';
+        warmIframeQueue.length = 0;
         for (let i = 0; i < activeWallOverlays.length; i++) {
           const ov = activeWallOverlays[i];
           ov.cssObj.visible = false;
-          if (ov.iframe && ov.iframeLoadedSrc) {
+          if (ov.iframeLoadedSrc) {
             ov.iframe.src = 'about:blank';
             ov.iframeLoadedSrc = '';
             ov.iframe.style.display = 'none';
@@ -1276,13 +1663,15 @@ export function CyberWorld3D({
         Math.abs(camera.position.z - _targetCamPos.z) < 0.008;
       const canSleepIdle =
         !isSoftwareGl &&
-        insideRoomPhase &&
+        (insideRoomPhase || (insideRooftopPhase && rooftopProg >= 0.86)) &&
         currentMotionScale < 0.01 &&
         Math.abs(scrollVelocity) < 0.01 &&
         Math.abs(rawScrollProgress - smoothScrollProgress) < 0.0004 &&
         !userDraggingRef.current &&
         camSettled &&
-        performance.now() - lastInteractionAt > 4500;
+        !lastFilterBlur &&
+        nowMs - focusedProjectChangedAt > 650 &&
+        nowMs - lastInteractionAt > 1200;
 
       if (canSleepIdle) {
         isSleeping = true;
@@ -1307,7 +1696,6 @@ export function CyberWorld3D({
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       renderer.domElement.removeEventListener('pointerdown', markInteraction);
-      renderer.domElement.removeEventListener('pointermove', markInteraction);
       renderer.domElement.removeEventListener('wheel', markInteraction);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       window.removeEventListener('resize', onResize);
@@ -1324,11 +1712,19 @@ export function CyberWorld3D({
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
           mesh.geometry.dispose();
-          if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
-          else mesh.material.dispose();
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((m) => {
+              if (!m.userData?.shared) m.dispose();
+            });
+          } else if (mesh.material && !mesh.material.userData?.shared) {
+            mesh.material.dispose();
+          }
         }
       });
-      island.oceanMesh.material.uniforms['mirrorSampler']?.value?.dispose?.();
+      if (island.hasWaterReflection) {
+        const waterMat = island.oceanMesh.material as THREE.ShaderMaterial;
+        waterMat.uniforms?.['mirrorSampler']?.value?.dispose?.();
+      }
       envTexture.dispose();
       renderer.dispose();
       if (cssRenderer.domElement.parentNode === container) {

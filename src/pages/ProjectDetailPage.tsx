@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Building2,
   Check,
+  Download,
   ExternalLink,
   Globe,
   Image as ImageIcon,
@@ -17,6 +18,7 @@ import { TypewriterText } from '../components/TypewriterText';
 import { useAuth } from '../context/AuthContext';
 import { buildDemoTeam } from '../lib/demoTeam';
 import { displayAuthorName } from '../lib/displayAuthor';
+import { downloadPortfolioBookPdf } from '../lib/portfolioBookPdf';
 import { findRoomForProject, getRoomProjectPath } from '../lib/roomRoutes';
 import { applyRouteSeo } from '../lib/seo';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
@@ -36,6 +38,7 @@ export function ProjectDetailPage({
   const [viewMode, setViewMode] = useState<'live' | 'screenshots'>('live');
   const [activeShot, setActiveShot] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -87,6 +90,23 @@ export function ProjectDetailPage({
     }
   }
 
+  async function handleDownloadBook() {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const devProjects = developers.flatMap((d) => d.projects);
+      const merged = new Map<string, PortfolioProject>();
+      for (const p of devProjects) merged.set(p.id, p);
+      if (project && !merged.has(project.id)) merged.set(project.id, project);
+      await downloadPortfolioBookPdf({
+        developers,
+        projects: Array.from(merged.values()),
+      });
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="relative z-10 mx-auto max-w-5xl px-6 py-16">
@@ -126,7 +146,7 @@ export function ProjectDetailPage({
   );
 
   return (
-    <div className="relative z-10 mx-auto max-w-6xl px-6 py-12 lg:px-10">
+    <div className="relative z-10 mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-10">
       <Link
         to="/projects"
         className="inline-flex items-center gap-2 text-xs font-medium text-[#CBD5E1] hover:text-[#00F0FF]"
@@ -135,7 +155,7 @@ export function ProjectDetailPage({
         Back to Projects
       </Link>
 
-      <div className="glass-studio-card mt-6 rounded-2xl p-6 sm:p-8">
+      <div className="glass-studio-card mt-5 rounded-2xl p-4 sm:mt-6 sm:p-8">
         <div className="flex flex-col justify-between gap-4 border-b border-white/[0.08] pb-6 sm:flex-row sm:items-end">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
@@ -151,7 +171,7 @@ export function ProjectDetailPage({
                 </>
               )}
             </div>
-            <h1 className="font-display mt-2 text-3xl font-bold text-white">
+            <h1 className="font-display mt-2 text-2xl font-bold text-white sm:text-3xl">
               <TypewriterText text={project.title} speedMs={24} />
             </h1>
             <p className="mt-2 text-sm text-[#CBD5E1]">
@@ -164,7 +184,16 @@ export function ProjectDetailPage({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 self-start">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:gap-2.5">
+            <button
+              type="button"
+              disabled={exportingPdf}
+              onClick={() => void handleDownloadBook()}
+              className="cyber-btn-lime inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2.5 text-xs font-bold disabled:opacity-60"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exportingPdf ? 'Building PDF...' : 'Portfolio Book PDF'}
+            </button>
             <button
               type="button"
               onClick={() => void handleCopyShareLink()}

@@ -9,7 +9,7 @@ import React, {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { cyberAudio } from '../lib/cyberAudio';
 import { displayAuthorName } from '../lib/displayAuthor';
-import { buildRoomScrollSegments } from '../lib/worldScrollTour';
+import { buildRoomScrollSegments, getRooftopStartProgress } from '../lib/worldScrollTour';
 import type { DeveloperRoomProfile } from '../three/developerRooms';
 
 interface GuideTourContextValue {
@@ -260,7 +260,7 @@ export function GuideTourProvider({
       } else {
         dev.projects.forEach((proj, pIdx) => {
           const focusProg = (pIdx + 0.42) / dev.projects.length;
-          const roomProg = 0.14 + focusProg * (0.92 - 0.14);
+          const roomProg = 0.18 + focusProg * (0.86 - 0.18);
           const pTarget = seg.start + roomProg * (seg.end - seg.start);
           const authorLabel = displayAuthorName(proj.authorName);
 
@@ -275,11 +275,21 @@ export function GuideTourProvider({
       }
     });
 
+    const rooftopStart = getRooftopStartProgress(devs);
+    const rooftopSpan = Math.max(1 - rooftopStart, 0.0001);
+
     cues.push({
-      scrollProgress: 0,
+      scrollProgress: rooftopStart + rooftopSpan * 0.34,
       narration:
-        'That finishes our quick tour of Team Terminators. Click any floor or screen to look closer.',
-      minHoldMs: 4200,
+        'Now our glass lift brings you up to the rooftop celebration under the stars.',
+      minHoldMs: 4600,
+    });
+
+    cues.push({
+      scrollProgress: rooftopStart + rooftopSpan * 0.94,
+      narration:
+        'Look through the observatory telescope as it focuses on the Full Moon. Thank you for visiting Team Terminators.',
+      minHoldMs: 5200,
     });
 
     return cues;

@@ -59,7 +59,7 @@ const FALLBACK_LEAD: TeamMemberSummary = {
   skills: ['TypeScript', 'React', 'Three.js', 'Node.js', 'Security', 'Firebase'],
   location: 'Pakistan',
   photoURL: '/src/assets/images/avatar_atif_ubed_1797172737914.jpg',
-  accent: '#00F0FF',
+  accent: '#E2B96F',
 };
 
 function AppShell() {
@@ -348,9 +348,20 @@ function AppShell() {
     />
   );
 
+  const handleStepProject = useCallback(
+    (direction: -1 | 1, developerId?: string) => {
+      window.dispatchEvent(
+        new CustomEvent('tt:step-project', {
+          detail: { direction, developerId },
+        }),
+      );
+    },
+    [],
+  );
+
   return (
     <GuideTourProvider developers={developerProfiles}>
-      <div className="relative min-h-screen bg-[#0B1120] text-[#F1F5F9]">
+      <div className="relative min-h-screen bg-[#07090D] text-[#F5F1E8]">
         <CyberWorld3D
           isHomeTour={isHome}
           onEnterGate={handleEnterGate}
@@ -358,6 +369,7 @@ function AppShell() {
           onSelectDeveloper={handleSelectDeveloper}
           onSelectDeveloperBio={handleOpenDeveloperBio}
           onSelectProjectWallFrame={handleSelectWallFrame}
+          onStepProject={handleStepProject}
           onSelectLounge={handleSelectLounge}
           onHoverTarget={setHoverTarget}
           cameraPreset={cameraPreset}

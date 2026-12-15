@@ -126,13 +126,13 @@ export function ContactTeamModal({
       role="dialog"
       aria-modal="true"
       aria-label="Start a project with Team Terminators"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060913]/85 p-4 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060913]/85 p-2.5 backdrop-blur-sm sm:p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-studio-card flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/[0.14] shadow-2xl">
-        <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-6 py-5">
+      <div className="glass-studio-card flex max-h-[92svh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/[0.14] shadow-2xl sm:rounded-3xl">
+        <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-4 py-4 sm:px-6 sm:py-5">
           <div>
             <p className="font-mono text-xs text-[#38BDF8] uppercase">Work With Us</p>
             <h2 className="font-display mt-1 text-xl font-bold text-[#F8FAFC] sm:text-2xl">
@@ -150,7 +150,7 @@ export function ContactTeamModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {submitted ? (
             <div className="py-6 text-center">
               <CheckCircle2 className="mx-auto h-11 w-11 text-[#34D399]" />

@@ -6,6 +6,8 @@ interface TypewriterTextProps {
   speedMs?: number;
   delayMs?: number;
   sound?: boolean;
+  soundMode?: 'soft' | 'typewriter';
+  soundEveryChar?: boolean;
   showCursor?: boolean;
   triggerOnView?: boolean;
   className?: string;
@@ -16,6 +18,8 @@ export function TypewriterText({
   speedMs = 16,
   delayMs = 0,
   sound = true,
+  soundMode = 'soft',
+  soundEveryChar = false,
   showCursor = true,
   triggerOnView = false,
   className,
@@ -65,8 +69,17 @@ export function TypewriterText({
       intervalId = window.setInterval(() => {
         curr += 1;
         setVisibleCount(curr);
-        if (sound && curr % 3 === 1 && curr < text.length) {
-          cyberAudio.playTypeTick();
+        const char = text[curr - 1] ?? '';
+        const shouldTick =
+          sound &&
+          curr <= text.length &&
+          (soundEveryChar ? char.trim().length > 0 : curr % 3 === 1 && curr < text.length);
+        if (shouldTick) {
+          if (soundMode === 'typewriter') {
+            cyberAudio.playTypewriterKey(curr);
+          } else {
+            cyberAudio.playTypeTick();
+          }
         }
         if (curr >= text.length) {
           window.clearInterval(intervalId);
@@ -78,7 +91,7 @@ export function TypewriterText({
       window.clearTimeout(timeoutId);
       window.clearInterval(intervalId);
     };
-  }, [text, speedMs, delayMs, sound, started]);
+  }, [text, speedMs, delayMs, sound, soundMode, soundEveryChar, started]);
 
   const done = visibleCount >= text.length;
 
@@ -88,7 +101,7 @@ export function TypewriterText({
       {showCursor && !done && (
         <span
           aria-hidden="true"
-          className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-[#00F0FF]"
+          className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] bg-[#E2B96F]"
         />
       )}
     </span>
